@@ -1,5 +1,9 @@
 package io.github.erstinn.kamomemo.core.text
 
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
 /** A piece of a line as the recogniser saw it, with its position in image pixels. */
 data class OcrElement(val text: String, val left: Int, val right: Int)
 
@@ -41,3 +45,20 @@ data class OcrLine(
 
 /** A block as grouped by the recogniser. Its lines are in reading order. */
 data class OcrBlock(val lines: List<OcrLine>)
+
+/** An upright box in the text's own direction. */
+data class OcrBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    companion object {
+        /**
+         * The box around [corners], x and y in turn, after turning the page back by [degrees].
+         * A photo is rarely quite straight, and a plain bounding box of a long tilted line would
+         * overlap the lines above and below it.
+         */
+        fun of(corners: List<Pair<Int, Int>>, degrees: Double): OcrBox {
+            val angle = Math.toRadians(-degrees)
+            val x = corners.map { (x, y) -> x * cos(angle) - y * sin(angle) }
+            val y = corners.map { (x, y) -> x * sin(angle) + y * cos(angle) }
+            return OcrBox(x.min().roundToInt(), y.min().roundToInt(), x.max().roundToInt(), y.max().roundToInt())
+        }
+    }
+}

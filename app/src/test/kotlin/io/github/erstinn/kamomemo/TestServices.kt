@@ -1,0 +1,46 @@
+package io.github.erstinn.kamomemo
+
+import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.room.Room
+import io.github.erstinn.kamomemo.core.ssh.HostKey
+import io.github.erstinn.kamomemo.core.ssh.SendResult
+import io.github.erstinn.kamomemo.core.ssh.SshTarget
+import io.github.erstinn.kamomemo.data.KamoDatabase
+import io.github.erstinn.kamomemo.data.ScanRepository
+import io.github.erstinn.kamomemo.data.SecretBox
+import io.github.erstinn.kamomemo.data.SettingsStore
+import io.github.erstinn.kamomemo.data.Vocabulary
+import io.github.erstinn.kamomemo.pc.PcClipboard
+import java.io.File
+import java.util.Base64
+
+const val NOTICE = "来月から電気料金のお支払いは口座振替をご利用いただけます。お申し込みは窓口までお越しください。\n二十四時間以内に振り込めない場合は、手数料が発生します。"
+
+/** The app's real parts, except for the text recognition, the Android Keystore and the network. */
+class TestServices(context: Context) {
+    var recognised = NOTICE
+    val sent = mutableListOf<Pair<String, HostKey?>>()
+    var answer: (HostKey?) -> SendResult = { SendResult.Sent }
+
+    private val database = Room.inMemoryDatabaseBuilder(context, KamoDatabase::class.java).build()
+    val settings = SettingsStore(
+        PreferenceDataStoreFactory.create { File.createTempFile("settings", ".preferences_pb").also { it.delete() } },
+    )
+    val scans = ScanRepository(database)
+    val services = Services(
+        scans = scans,
+        settings = settings,
+        vocabulary = Vocabulary(context),
+        reader = { recognised },
+        pc = PcClipboard(settings, PlainBox) { text: String, _: SshTarget, _: ByteArray, pinned: HostKey? ->
+            sent += text to pinned
+            answer(pinned)
+        },
+    )
+
+    private object PlainBox : SecretBox {
+        override fun encrypt(plain: ByteArray): String = Base64.getEncoder().encodeToString(plain)
+        override fun decrypt(encrypted: String): ByteArray = Base64.getDecoder().decode(encrypted)
+    }
+}
