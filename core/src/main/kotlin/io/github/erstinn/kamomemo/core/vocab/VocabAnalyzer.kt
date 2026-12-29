@@ -1,7 +1,6 @@
 package io.github.erstinn.kamomemo.core.vocab
 
 import com.atilika.kuromoji.ipadic.Token
-import com.atilika.kuromoji.ipadic.Tokenizer
 import io.github.erstinn.kamomemo.core.dict.Dictionary
 import io.github.erstinn.kamomemo.core.text.hasKanji
 import io.github.erstinn.kamomemo.core.text.isHiragana
@@ -12,7 +11,7 @@ import io.github.erstinn.kamomemo.core.text.widenHalfWidthKatakana
 
 /** Finds the words worth noting in a list of sentences. Loads the IPADIC model when created. */
 class VocabAnalyzer(private val dictionary: Dictionary) {
-    private val tokenizer = Tokenizer()
+    private val tokenizer = TokenizerLoader.load()
     private val matcher = EntryMatcher(dictionary)
 
     /**

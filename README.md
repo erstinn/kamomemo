@@ -11,6 +11,15 @@ send it straight to the clipboard of your PC.
 - **Sentence**: tap to select a whole sentence. Lines broken by wrapping are rejoined first.
 - **History**: every scan with its picture and the words copied from it, on the phone only.
 
+Good to know:
+
+- It is made for horizontal text. In a test with vertical text, ML Kit missed some characters and
+  gave the columns in the wrong order.
+- The first scan after an install takes longer, because the dictionary is unpacked once.
+- The app keeps pictures and text on the phone. ML Kit may send Google usage statistics; Google
+  [states](https://developers.google.com/ml-kit/android-data-disclosure) that these do not include
+  your pictures or text.
+
 ## Build and install
 
 You need JDK 17 or newer, the Android SDK (platform 37.2) and a phone with Android 8 or newer.
