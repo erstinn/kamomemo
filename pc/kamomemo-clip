@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Puts the text on stdin on the clipboard of your running desktop session.
+#
+# KamoMemo runs this over SSH, as the forced command of its key in ~/.ssh/authorized_keys. It takes
+# no arguments and ignores SSH_ORIGINAL_COMMAND, so the phone can only ever hand it text.
+#
+# An SSH session does not know about the desktop, so this looks up the variables that wl-copy and
+# xclip need. Try it without the phone:
+#     echo テスト | env -i HOME="$HOME" PATH="$PATH" ~/.local/bin/kamomemo-clip
+#
+# Exit codes: 0 copied, 1 bad input or other error, 3 no desktop session, 4 wl-copy/xclip missing.
+
+set -u
+export LC_ALL=C # Count and pass on bytes; the text is UTF-8 and stays that way.
+
+readonly MAX_BYTES=1048576
+
+fail() {
+    echo "$2" >&2
+    exit "$1"
+}
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+# The text stays in memory. The extra x keeps $(...) from dropping newlines at the end.
+text=$(head -c "$((MAX_BYTES + 1))" | tr -d '\0'; echo x)
+text=${text%x}
+[ -n "$text" ] || fail 1 "No text on stdin"
+[ "${#text}" -le "$MAX_BYTES" ] || fail 1 "The text is larger than 1 MB"
+
+# What the desktop told systemd about itself. Most Wayland desktops do; plain startx may not.
+user_env() {
+    systemctl --user show-environment 2>/dev/null | sed -n "s/^$1=//p" | head -n 1
+}
+
+# Every value of a variable among your running programs, most common first.
+process_env() {
+    local file
+    for file in /proc/[0-9]*/environ; do
+        [ -O "$file" ] && tr '\0' '\n' <"$file" 2>/dev/null | sed -n "s/^$1=//p"
+    done 2>/dev/null | sort | uniq -c | sort -rn | sed 's/^ *[0-9]* //'
+}
+
+unique() {
+    awk 'NF && !seen[$0]++'
+}
+
+wayland_displays() {
+    {
+        echo "${WAYLAND_DISPLAY:-}"
+        user_env WAYLAND_DISPLAY
+        local socket
+        for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+            [ -S "$socket" ] && basename "$socket"
+        done
+    } | unique
+}
+
+x11_displays() {
+    {
+        echo "${DISPLAY:-}"
+        user_env DISPLAY
+        process_env DISPLAY
+        local socket
+        for socket in /tmp/.X11-unix/X*; do
+            [ -S "$socket" ] && echo ":${socket##*/X}"
+        done
+    } | unique
+}
+
+x11_authorities() {
+    {
+        echo "${XAUTHORITY:-}"
+        user_env XAUTHORITY
+        process_env XAUTHORITY
+        echo "$HOME/.Xauthority"
+        printf '%s\n' "$XDG_RUNTIME_DIR"/gdm/Xauthority "$XDG_RUNTIME_DIR"/xauth_* \
+            "$XDG_RUNTIME_DIR"/.mutter-Xwaylandauth.*
+    } | unique | while IFS= read -r file; do
+        [ -r "$file" ] && echo "$file"
+    done
+    # A server without access control needs no file.
+    echo /dev/null
+}
+
+# wl-copy and xclip stay behind to serve the clipboard. They must not keep hold of our output, or
+# the SSH connection would never close.
+copy_wayland() {
+    printf %s "$text" | WAYLAND_DISPLAY=$1 timeout 3 wl-copy --type text/plain >/dev/null 2>&1
+}
+
+copy_x11() {
+    printf %s "$text" | DISPLAY=$1 XAUTHORITY=$2 timeout 3 xclip -selection clipboard -in >/dev/null 2>&1
+}
+
+missing=
+
+mapfile -t wayland < <(wayland_displays)
+if [ "${#wayland[@]}" -gt 0 ] && ! command -v wl-copy >/dev/null; then
+    missing="This is a Wayland session, but wl-copy is not installed. Run: sudo pacman -S wl-clipboard"
+else
+    for display in "${wayland[@]}"; do
+        copy_wayland "$display" && exit 0
+    done
+fi
+
+# Also reached on Wayland when wl-copy did not work: Xwayland shares its clipboard with the desktop.
+mapfile -t x11 < <(x11_displays)
+if [ "${#x11[@]}" -gt 0 ] && ! command -v xclip >/dev/null; then
+    missing=${missing:-"This is an X11 session, but xclip is not installed. Run: sudo pacman -S xclip"}
+else
+    mapfile -t authorities < <(x11_authorities)
+    for display in "${x11[@]}"; do
+        for authority in "${authorities[@]}"; do
+            copy_x11 "$display" "$authority" && exit 0
+        done
+    done
+fi
+
+[ -z "$missing" ] || fail 4 "$missing"
+[ "$((${#wayland[@]} + ${#x11[@]}))" -gt 0 ] || fail 3 "No desktop session of $(id -un) is running"
+fail 1 "Could not copy to any of these displays: ${wayland[*]} ${x11[*]}. Is the session still running?"
