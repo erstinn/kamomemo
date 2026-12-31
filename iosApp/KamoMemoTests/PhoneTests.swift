@@ -68,30 +68,19 @@ final class PhoneTests: XCTestCase {
         let first = box.encrypt(plain: bytes("first"))
         let second = box.encrypt(plain: bytes("second"))
         XCTAssertFalse(second.contains("second"))
-        XCTAssertEqual(KeychainSecretBox().decrypt(encrypted: second), bytes("second"))
+        XCTAssertEqual(text(KeychainSecretBox().decrypt(encrypted: second)), "second")
         XCTAssertNil(box.decrypt(encrypted: first))
         XCTAssertNil(box.decrypt(encrypted: "unknown"))
     }
 
-    private func bytes(_ text: String) -> ByteArrayBox { ByteArrayBox(text) }
-}
-
-/// Kotlin's arrays have no equality of their own.
-private struct ByteArrayBox: Equatable {
-    let text: String
-    init(_ text: String) { self.text = text }
-}
-
-private extension KeychainSecretBox {
-    func encrypt(plain: ByteArrayBox) -> String {
-        let data = Array(plain.text.utf8)
-        return encrypt(plain: KotlinByteArray(size: Int32(data.count)) { KotlinByte(value: Int8(bitPattern: data[$0.intValue])) })
+    private func bytes(_ text: String) -> KotlinByteArray {
+        let data = Array(text.utf8)
+        return KotlinByteArray(size: Int32(data.count)) { KotlinByte(value: Int8(bitPattern: data[$0.intValue])) }
     }
 
-    func decrypt(encrypted: String) -> ByteArrayBox? {
-        let found: KotlinByteArray? = decrypt(encrypted: encrypted)
-        return found.map { found in
-            ByteArrayBox(String(decoding: (0..<found.size).map { UInt8(bitPattern: found.get(index: $0)) }, as: UTF8.self))
+    private func text(_ bytes: KotlinByteArray?) -> String? {
+        bytes.map { bytes in
+            String(decoding: (0..<bytes.size).map { UInt8(bitPattern: bytes.get(index: $0)) }, as: UTF8.self)
         }
     }
 }
