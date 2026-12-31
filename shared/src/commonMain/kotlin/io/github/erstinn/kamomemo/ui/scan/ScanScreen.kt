@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -27,6 +28,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -35,11 +38,17 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -49,12 +58,14 @@ import io.github.erstinn.kamomemo.core.dict.DictEntry
 import io.github.erstinn.kamomemo.core.dict.Sense
 import io.github.erstinn.kamomemo.core.dict.TagLabels
 import io.github.erstinn.kamomemo.core.vocab.VocabWord
+import io.github.erstinn.kamomemo.data.Computer
 import io.github.erstinn.kamomemo.resources.Res
 import io.github.erstinn.kamomemo.resources.ic_camera
 import io.github.erstinn.kamomemo.resources.ic_check
 import io.github.erstinn.kamomemo.resources.ic_computer
 import io.github.erstinn.kamomemo.resources.ic_copy
 import io.github.erstinn.kamomemo.resources.ic_edit
+import io.github.erstinn.kamomemo.resources.ic_expand
 import io.github.erstinn.kamomemo.resources.ic_gallery
 import io.github.erstinn.kamomemo.resources.ic_history
 import io.github.erstinn.kamomemo.resources.ic_settings
@@ -81,7 +92,7 @@ class ScanActions(
     val merge: (String) -> Unit = {},
     val markKnown: (VocabWord) -> Unit = {},
     val copy: (String) -> Unit = {},
-    val copyToPc: () -> Unit = {},
+    val copyTo: (Computer?) -> Unit = {},
 )
 
 @Composable
@@ -293,15 +304,67 @@ private fun BottomArea(state: ScanState, actions: ScanActions) {
                 enabled = text != null,
                 height = 68.dp,
             )
+            val several = state.computers.size > 1
+            SendButton(state, actions, Modifier.weight(if (several) 1.4f else 1f))
+        }
+    }
+}
+
+/** Sends to the computer used last. With several computers, a list of them opens beside it. */
+@Composable
+private fun SendButton(state: ScanState, actions: ScanActions, modifier: Modifier) {
+    val enabled = state.selectedText != null && !state.sending
+    val name = state.computer?.name ?: "computer"
+    if (state.computers.size < 2) {
+        PondButton(
+            if (state.sending) "Sending…" else "Copy to $name",
+            { actions.copyTo(state.computer) },
+            modifier,
+            Res.drawable.ic_computer,
+            ButtonColor.BLUE,
+            enabled = enabled,
+            height = 68.dp,
+        )
+        return
+    }
+    var choosing by remember { mutableStateOf(false) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        PondButton(
+            if (state.sending) "Sending…" else name,
+            { actions.copyTo(state.computer) },
+            Modifier.weight(1f),
+            Res.drawable.ic_computer,
+            ButtonColor.BLUE,
+            enabled = enabled,
+            height = 68.dp,
+            caption = "Copy to",
+        )
+        Box {
             PondButton(
-                if (state.sending) "Sending…" else "Copy to Arch",
-                actions.copyToPc,
-                Modifier.weight(1f),
-                Res.drawable.ic_computer,
+                "",
+                { choosing = true },
+                Modifier.width(50.dp).semantics { contentDescription = "Copy to another computer" },
+                Res.drawable.ic_expand,
                 ButtonColor.BLUE,
-                enabled = text != null && !state.sending,
+                enabled = enabled,
                 height = 68.dp,
             )
+            DropdownMenu(choosing, { choosing = false }, containerColor = Color.White, shape = MaterialTheme.shapes.medium) {
+                state.computers.forEach { computer ->
+                    DropdownMenuItem(
+                        text = { Text(computer.name, style = MaterialTheme.typography.titleMedium) },
+                        onClick = {
+                            choosing = false
+                            actions.copyTo(computer)
+                        },
+                        modifier = Modifier.heightIn(min = 56.dp),
+                        leadingIcon = {
+                            val icon = if (computer.id == state.computer?.id) Res.drawable.ic_check else Res.drawable.ic_computer
+                            Icon(painterResource(icon), null, tint = Pond.DeepTeal)
+                        },
+                    )
+                }
+            }
         }
     }
 }

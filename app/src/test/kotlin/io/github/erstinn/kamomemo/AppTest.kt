@@ -34,6 +34,7 @@ import io.github.erstinn.kamomemo.core.ssh.HostKey
 import io.github.erstinn.kamomemo.core.ssh.SendResult
 import io.github.erstinn.kamomemo.core.ssh.SshFailure
 import io.github.erstinn.kamomemo.core.ssh.SshTarget
+import io.github.erstinn.kamomemo.data.ComputerSystem
 import io.github.erstinn.kamomemo.ocr.pictureSource
 import io.github.erstinn.kamomemo.ui.KamoNavigation
 import io.github.erstinn.kamomemo.ui.scan.ScanViewModel
@@ -212,46 +213,37 @@ class AppTest {
         scan()
         tap("窓口")
         tap("Copy to Arch")
-        waitForText("Tell KamoMemo about your PC first")
+        waitForText("Tell KamoMemo about Arch first")
 
-        await {
-            test.settings.setTarget(SshTarget("arch.local", 22, "me"))
-            test.services.pc.createKey()
-        }
+        await { test.setUpArch() }
         tap("Copy to Arch")
-        waitForText("Is this your PC?")
+        waitForText("Is this really Arch?")
         screenshot("8-fingerprint")
         compose.onNodeWithText(key.fingerprint).assertExists()
         tap("It matches")
-        waitForText("Copied to your PC")
+        waitForText("Copied to Arch")
         assertEquals(listOf("窓口" to null, "窓口" to key), test.sent)
-        assertEquals(key, await { test.settings.settings.first().hostKey })
+        assertEquals(key, await { test.settings.settings.first().computer?.hostKey })
     }
 
     @Test
     fun `declining the fingerprint pins nothing`() {
         test.answer = { SendResult.ConfirmHostKey(HostKey("ssh-ed25519", "AAAA")) }
-        await {
-            test.settings.setTarget(SshTarget("arch.local", 22, "me"))
-            test.services.pc.createKey()
-        }
+        await { test.setUpArch() }
         scan()
         tap("窓口")
         tap("Copy to Arch")
-        waitForText("Is this your PC?")
+        waitForText("Is this really Arch?")
         tap("Cancel")
         waitForText("Nothing was sent")
-        assertEquals(null, await { test.settings.settings.first().hostKey })
+        assertEquals(null, await { test.settings.settings.first().computer?.hostKey })
         assertEquals(1, test.sent.size)
     }
 
     @Test
     fun `an unreachable PC gives a clear error`() {
         test.answer = { SendResult.Failed(SshFailure.UNREACHABLE) }
-        await {
-            test.settings.setTarget(SshTarget("arch.local", 22, "me"))
-            test.services.pc.createKey()
-        }
+        await { test.setUpArch() }
         scan()
         tap("窓口")
         tap("Copy to Arch")
@@ -287,28 +279,93 @@ class AppTest {
     }
 
     @Test
+    fun `text can go to another computer`() {
+        await {
+            test.setUpArch()
+            val mac = test.settings.addComputer(ComputerSystem.MAC)
+            test.settings.changeComputer(mac) { it.copy(target = SshTarget("mac.local", 22, "erin")) }
+            test.settings.addComputer(ComputerSystem.WINDOWS)
+        }
+        scan()
+        compose.onNodeWithContentDescription("Copy to another computer").assertIsNotEnabled()
+        tap("窓口")
+        waitForText("counter")
+        screenshot("13-several")
+        tap("Arch")
+        waitForText("Copied to Arch")
+        tapIcon("Copy to another computer")
+        screenshot("14-choose")
+        tap("MacBook")
+        waitForText("Copied to MacBook")
+        // It stays the first choice.
+        waitUntil { viewModel.state.value.computer?.name == "MacBook" }
+        tap("MacBook")
+        waitUntil { test.sent.size == 3 }
+        assertEquals(listOf("arch.local", "mac.local", "mac.local"), test.targets.map { it.host })
+
+        tapIcon("Copy to another computer")
+        tap("Windows")
+        waitForText("Tell KamoMemo about Windows first")
+        tap("Settings")
+        waitForText("1. The computer")
+        assertEquals(3, test.sent.size)
+    }
+
+    @Test
+    fun `a Windows computer is set up in the settings`() {
+        await { test.services.pc.createKey() }
+        tapIcon("Settings")
+        waitForText("Add a computer")
+        compose.onNodeWithText("Add a computer").performScrollTo()
+        screenshot("15-computers")
+        tap("Add a computer")
+        waitForText("What does it run?")
+        screenshot("16-add")
+        tap("Windows")
+        waitForText("1. The computer")
+        compose.onNodeWithText("Host or IP address").performTextInput("pc.local")
+        compose.onNodeWithText("User name").performTextInput("erin")
+        waitUntil { viewModel.state.value.computers.lastOrNull()?.target == SshTarget("pc.local", 22, "erin") }
+        screenshot("17-windows")
+        compose.onNodeWithText("install.ps1", substring = true).performScrollTo()
+        compose.onNodeWithText("Send a test text").performScrollTo().performClick()
+        waitForText("Copied to Windows")
+        screenshot("18-windows-key")
+        waitUntil { compose.onAllNodesWithText("Copied to Windows").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Remove this computer").performScrollTo().performClick()
+        waitForText("Remove Windows?")
+        tap("Remove")
+        waitForText("Add a computer")
+        assertEquals(listOf("Arch"), await { test.settings.settings.first().computers.map { it.name } })
+    }
+
+    @Test
     fun `settings filter the words and set up the PC`() {
         scan("学校で契約の口座振替を確認した。")
         tapIcon("Settings")
         waitForText("Show words from this JLPT level up")
         tap("N3")
         waitForText("Hidden: N5 and N4.")
+        screenshot("11-settings")
+        compose.onNodeWithText("Not set up yet").performScrollTo().performClick()
+        waitForText("1. The computer")
         compose.onNode(hasText("Host or IP address")).performTextInput("192.168.1.20")
         compose.onNode(hasText("User name")).performTextInput("me")
-        screenshot("11-settings")
         compose.onNodeWithText("Create key").performScrollTo().performClick()
         waitForText("restrict,command=")
         compose.onNodeWithText("Send a test text").performScrollTo()
         screenshot("12-settings-key")
-        assertEquals(SshTarget("192.168.1.20", 22, "me"), await { test.settings.settings.first().target })
+        assertEquals(SshTarget("192.168.1.20", 22, "me"), await { test.settings.settings.first().computer?.target })
         compose.onNodeWithText("Send a test text").performClick()
-        waitForText("Copied to your PC")
-        waitUntil { compose.onAllNodesWithText("Copied to your PC").fetchSemanticsNodes().isEmpty() }
+        waitForText("Copied to Arch")
+        waitUntil { compose.onAllNodesWithText("Copied to Arch").fetchSemanticsNodes().isEmpty() }
+        tapIcon("Back")
+        waitForText("Hidden: N5 and N4.")
 
         compose.onNodeWithText("About KamoMemo").performScrollTo().performClick()
         waitForText("Electronic Dictionary Research and Development Group")
         waitForText("JMdict version of 20")
-        screenshot("13-about")
+        screenshot("19-about")
         tapIcon("Back")
         tapIcon("Back")
         waitFor(hasText("契約"))

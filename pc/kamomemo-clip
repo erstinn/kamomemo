@@ -4,8 +4,10 @@
 # KamoMemo runs this over SSH, as the forced command of its key in ~/.ssh/authorized_keys. It takes
 # no arguments and ignores SSH_ORIGINAL_COMMAND, so the phone can only ever hand it text.
 #
-# An SSH session does not know about the desktop, so this looks up the variables that wl-copy and
-# xclip need. Try it without the phone:
+# Works on Linux and on a Mac. Windows has windows/kamomemo-clip.ps1.
+#
+# On Linux an SSH session does not know about the desktop, so this looks up the variables that
+# wl-copy and xclip need. Try it without the phone:
 #     echo テスト | env -i HOME="$HOME" PATH="$PATH" ~/.local/bin/kamomemo-clip
 #
 # Exit codes: 0 copied, 1 bad input or other error, 3 no desktop session, 4 wl-copy/xclip missing.
@@ -20,13 +22,19 @@ fail() {
     exit "$1"
 }
 
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-
 # The text stays in memory. The extra x keeps $(...) from dropping newlines at the end.
 text=$(head -c "$((MAX_BYTES + 1))" | tr -d '\0'; echo x)
 text=${text%x}
 [ -n "$text" ] || fail 1 "No text on stdin"
 [ "${#text}" -le "$MAX_BYTES" ] || fail 1 "The text is larger than 1 MB"
+
+if [ "$(uname)" = Darwin ]; then
+    # Without a UTF-8 locale, pbcopy takes the text for the Mac's encoding of the 1980s.
+    printf %s "$text" | LC_ALL=en_US.UTF-8 /usr/bin/pbcopy && exit 0
+    fail 3 "$(id -un) is not logged in on this Mac, so there is no clipboard"
+fi
+
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 # What the desktop told systemd about itself. Most Wayland desktops do; plain startx may not.
 user_env() {

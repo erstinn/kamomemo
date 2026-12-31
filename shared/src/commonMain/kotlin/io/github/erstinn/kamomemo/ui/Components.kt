@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
@@ -68,7 +69,7 @@ enum class ButtonColor(val face: Color, val edge: Color) {
     PLAIN(Color.White, Pond.VanillaShade),
 }
 
-/** A chunky button that sinks onto its edge when pressed. */
+/** A chunky button that sinks onto its edge when pressed. The [caption] is a small line above the text. */
 @Composable
 fun PondButton(
     text: String,
@@ -78,6 +79,7 @@ fun PondButton(
     color: ButtonColor = ButtonColor.YELLOW,
     enabled: Boolean = true,
     height: Dp = 56.dp,
+    caption: String? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -105,7 +107,10 @@ fun PondButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.size(22.dp), tint = content)
-            Text(text, color = content, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (text.isNotEmpty()) Column {
+                if (caption != null) Text(caption, color = content, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(text, color = content, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -203,10 +208,10 @@ fun PondSnackbar(data: SnackbarData) {
 
 /** A question with a clear yes and no. */
 @Composable
-fun PondDialog(title: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun PondDialog(title: String, confirm: String?, onConfirm: () -> Unit, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { PondButton(confirm, onConfirm, height = 48.dp) },
+        confirmButton = { if (confirm != null) PondButton(confirm, onConfirm, height = 48.dp) },
         dismissButton = {
             TextButton(onDismiss) { Text("Cancel", color = Pond.DeepTeal, style = MaterialTheme.typography.labelLarge) }
         },

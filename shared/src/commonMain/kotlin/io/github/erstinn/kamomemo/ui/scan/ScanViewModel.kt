@@ -8,7 +8,9 @@ import io.github.erstinn.kamomemo.Services
 import io.github.erstinn.kamomemo.core.text.SentenceSplitter
 import io.github.erstinn.kamomemo.core.vocab.VocabFilter
 import io.github.erstinn.kamomemo.core.vocab.VocabWord
+import io.github.erstinn.kamomemo.data.Computer
 import io.github.erstinn.kamomemo.data.Scan
+import io.github.erstinn.kamomemo.data.Settings
 import io.github.erstinn.kamomemo.ocr.PictureSource
 import io.github.erstinn.kamomemo.ocr.decodeThumbnail
 import io.github.erstinn.kamomemo.pc.PcResult
@@ -53,6 +55,9 @@ data class ScanState(
     val selection: Selection? = null,
     val reading: Boolean = false,
     val sending: Boolean = false,
+    val computers: List<Computer> = emptyList(),
+    /** Where text goes unless the user picks another one. */
+    val computer: Computer? = null,
 ) {
     val selectedWord: VocabWord? get() = (selection as? Selection.Word)?.let { chosen -> words?.find { it.key == chosen.key } }
 
@@ -65,8 +70,18 @@ data class ScanState(
 }
 
 /** A short notice at the bottom of the screen. */
-data class Message(val text: String, val kind: Kind = Kind.SUCCESS, val action: String? = null, val onAction: () -> Unit = {}) {
+data class Message(
+    val text: String,
+    val kind: Kind = Kind.SUCCESS,
+    val action: String? = null,
+    /** The action leads to the settings of a computer. */
+    val opens: Opens? = null,
+    val onAction: () -> Unit = {},
+) {
     enum class Kind { SUCCESS, ERROR }
+
+    /** [computer] is null when there is none yet. */
+    data class Opens(val computer: Int?)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -113,9 +128,10 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
             services.scans.indexWords(scan.id, words)
         }
 
-    private val filter: Flow<VocabFilter> = combine(services.settings.settings, services.scans.knownWords) { settings, known ->
-        VocabFilter(settings.level, settings.showUnlisted, known.mapTo(mutableSetOf()) { it.wordKey })
-    }
+    private val settings: Flow<Pair<Settings, VocabFilter>> =
+        combine(services.settings.settings, services.scans.knownWords) { settings, known ->
+            settings to VocabFilter(settings.level, settings.showUnlisted, known.mapTo(mutableSetOf()) { it.wordKey })
+        }
 
     private val copied = scanId.flatMapLatest { id -> if (id == null) flowOf(emptySet()) else services.scans.copiedKeys(id) }
 
@@ -123,10 +139,10 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
 
     val state: StateFlow<ScanState> = combine(
         analysis,
-        filter,
+        settings,
         copied,
         combine(mode, selection, reading, sending, ::Interaction),
-    ) { analysis, filter, copied, interaction ->
+    ) { analysis, (settings, filter), copied, interaction ->
         val words = analysis.words?.filter(filter::accepts)
         ScanState(
             scanId = analysis.scan?.id,
@@ -139,6 +155,8 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
             selection = interaction.selection,
             reading = interaction.reading,
             sending = interaction.sending,
+            computers = settings.computers,
+            computer = settings.computer,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanState())
 
@@ -257,32 +275,37 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
         show("Copied")
     }
 
-    fun copyToPc() {
+    /** Sends the selection to [computer], which stays the first choice from then on. */
+    fun copyTo(computer: Computer?) {
         val current = state.value
         val text = current.selectedText ?: return
-        send(text, current)
+        if (computer != null && computer.id != current.computer?.id) {
+            viewModelScope.launch { services.settings.chooseComputer(computer.id) }
+        }
+        send(text, computer?.id, current)
     }
 
-    private fun send(text: String, from: ScanState?) {
+    private fun send(text: String, id: Int?, from: ScanState?) {
         if (sending.value) return
         viewModelScope.launch {
             sending.value = true
             val result = try {
-                services.pc.send(text)
+                services.pc.send(text, id)
             } finally {
                 sending.value = false
             }
             when (result) {
-                PcResult.Sent -> {
+                is PcResult.Sent -> {
                     from?.let(::recordCopy)
-                    show("Copied to your PC")
+                    show("Copied to ${result.computer.name}")
                 }
                 is PcResult.ConfirmHostKey -> {
-                    pending = { send(text, from) }
+                    pending = { send(text, id, from) }
                     _confirm.value = result
                 }
-                PcResult.NotSetUp -> show("Tell KamoMemo about your PC first", Message.Kind.ERROR, SETTINGS)
-                is PcResult.Failed -> show(result.message, Message.Kind.ERROR, SETTINGS)
+                is PcResult.NotSetUp ->
+                    show("Tell KamoMemo about ${result.computer?.name ?: "a computer"} first", result.computer)
+                is PcResult.Failed -> show(result.message, result.computer)
             }
         }
     }
@@ -299,12 +322,12 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
             return
         }
         viewModelScope.launch {
-            services.pc.trust(question.target, question.hostKey)
+            services.pc.trust(question.computer, question.hostKey)
             retry?.invoke()
         }
     }
 
-    fun sendTestText() = send("KamoMemo こんにちは 🦆", null)
+    fun sendTestText(id: Int) = send("KamoMemo こんにちは 🦆", id, null)
 
     private fun recordCopy(from: ScanState) {
         val id = from.scanId ?: return
@@ -313,13 +336,21 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
         viewModelScope.launch { services.scans.recordCopy(id, word, sentence) }
     }
 
+    /** Here rather than in the screen, which is gone by the time this is done. */
+    fun removeComputer(id: Int) {
+        viewModelScope.launch { services.settings.removeComputer(id) }
+    }
+
+    /** Something is wrong with [computer], or there is none. */
+    private fun show(text: String, computer: Computer?) {
+        _messages.trySend(Message(text, Message.Kind.ERROR, "Settings", opens = Message.Opens(computer?.id)))
+    }
+
     private fun show(text: String, kind: Message.Kind = Message.Kind.SUCCESS, action: String? = null, onAction: () -> Unit = {}) {
-        _messages.trySend(Message(text, kind, action, onAction))
+        _messages.trySend(Message(text, kind, action, onAction = onAction))
     }
 
     companion object {
-        /** The action of a message that the screen answers by opening the settings. */
-        const val SETTINGS = "Settings"
         private const val SCAN = "scan"
         private const val MODE = "mode"
     }

@@ -19,14 +19,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.savedstate.read
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.erstinn.kamomemo.Services
 import io.github.erstinn.kamomemo.data.ScanWithWords
+import io.github.erstinn.kamomemo.data.ComputerSystem
 import io.github.erstinn.kamomemo.data.Settings
 import io.github.erstinn.kamomemo.ocr.decodeThumbnail
 import io.github.erstinn.kamomemo.pc.PcResult
@@ -39,6 +43,8 @@ import io.github.erstinn.kamomemo.ui.scan.ScanActions
 import io.github.erstinn.kamomemo.ui.scan.ScanScreen
 import io.github.erstinn.kamomemo.ui.scan.ScanViewModel
 import io.github.erstinn.kamomemo.ui.settings.AboutScreen
+import io.github.erstinn.kamomemo.ui.settings.ComputerActions
+import io.github.erstinn.kamomemo.ui.settings.ComputerScreen
 import io.github.erstinn.kamomemo.ui.settings.KnownWordsScreen
 import io.github.erstinn.kamomemo.ui.settings.SettingsActions
 import io.github.erstinn.kamomemo.ui.settings.SettingsScreen
@@ -56,6 +62,9 @@ private object Routes {
     const val SETTINGS = "settings"
     const val KNOWN = "known"
     const val ABOUT = "about"
+    const val COMPUTER = "computer/{id}"
+
+    fun computer(id: Int) = "computer/$id"
 }
 
 @Composable
@@ -74,7 +83,8 @@ fun KamoNavigation(services: Services, scan: ScanViewModel, shares: StateFlow<In
         scan.messages.collectLatest { message ->
             val visuals = PondSnackbarVisuals(message.text, message.action, message.kind == Message.Kind.SUCCESS)
             if (snackbars.showSnackbar(visuals) == SnackbarResult.ActionPerformed) {
-                if (message.action == ScanViewModel.SETTINGS) navigation.open(Routes.SETTINGS) else message.onAction()
+                val opens = message.opens
+                if (opens == null) message.onAction() else navigation.open(opens.computer?.let(Routes::computer) ?: Routes.SETTINGS)
             }
         }
     }
@@ -97,7 +107,11 @@ fun KamoNavigation(services: Services, scan: ScanViewModel, shares: StateFlow<In
             }
         }
         composable(Routes.HISTORY) { HistoryRoute(services, scan, navigation) }
-        composable(Routes.SETTINGS) { SettingsRoute(services, scan, navigation, snackbars) }
+        composable(Routes.SETTINGS) { SettingsRoute(services, navigation, snackbars) }
+        composable(Routes.COMPUTER, listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+            val id = entry.arguments?.read { getInt("id") } ?: return@composable
+            ComputerRoute(id, services, scan, navigation, snackbars)
+        }
         composable(Routes.KNOWN) {
             val words by services.scans.knownWords.collectAsStateWithLifecycle(emptyList())
             val scope = rememberCoroutineScope()
@@ -146,7 +160,7 @@ private fun ScanRoute(scan: ScanViewModel, navigation: NavHostController, snackb
                 text.copy(it)
                 scan.copied()
             },
-            copyToPc = scan::copyToPc,
+            copyTo = scan::copyTo,
         ),
         snackbars,
     )
@@ -180,30 +194,51 @@ private fun HistoryRoute(services: Services, scan: ScanViewModel, navigation: Na
 }
 
 @Composable
-private fun SettingsRoute(services: Services, scan: ScanViewModel, navigation: NavHostController, snackbars: SnackbarHostState) {
-    val text = rememberTextActions()
+private fun SettingsRoute(services: Services, navigation: NavHostController, snackbars: SnackbarHostState) {
     val scope = rememberCoroutineScope()
     val settings by services.settings.settings.collectAsStateWithLifecycle<Settings?>(null)
     val known by services.scans.knownWords.collectAsStateWithLifecycle(emptyList())
-    val state by scan.state.collectAsStateWithLifecycle()
-    // The text fields take their first value from the settings, so wait for them.
     val current = settings ?: return
     SettingsScreen(
         current,
         known.size,
-        state.sending,
         SettingsActions(
             back = { navigation.popBackStack() },
             setLevel = { scope.launch { services.settings.setLevel(it) } },
             setShowUnlisted = { scope.launch { services.settings.setShowUnlisted(it) } },
             openKnownWords = { navigation.open(Routes.KNOWN) },
-            setTarget = { scope.launch { services.settings.setTarget(it) } },
+            openComputer = { navigation.open(Routes.computer(it)) },
+            addComputer = { scope.launch { navigation.open(Routes.computer(services.settings.addComputer(it))) } },
+            createKey = { scope.launch { services.pc.createKey() } },
+            openAbout = { navigation.open(Routes.ABOUT) },
+        ),
+        snackbars,
+    )
+}
+
+@Composable
+private fun ComputerRoute(id: Int, services: Services, scan: ScanViewModel, navigation: NavHostController, snackbars: SnackbarHostState) {
+    val text = rememberTextActions()
+    val scope = rememberCoroutineScope()
+    val settings by services.settings.settings.collectAsStateWithLifecycle<Settings?>(null)
+    val state by scan.state.collectAsStateWithLifecycle()
+    // The text fields take their first value from the settings, so wait for them.
+    val current = settings ?: return
+    ComputerScreen(
+        current.computers.find { it.id == id } ?: return,
+        current.publicKey,
+        state.sending,
+        ComputerActions(
+            back = { navigation.popBackStack() },
+            change = { scope.launch { services.settings.changeComputer(id, it) } },
+            remove = {
+                navigation.popBackStack()
+                scan.removeComputer(id)
+            },
             createKey = { scope.launch { services.pc.createKey() } },
             copy = text.copy,
             share = text.share,
-            sendTest = scan::sendTestText,
-            forgetHostKey = { scope.launch { services.settings.unpin() } },
-            openAbout = { navigation.open(Routes.ABOUT) },
+            sendTest = { scan.sendTestText(id) },
         ),
         snackbars,
     )
@@ -216,14 +251,16 @@ private fun HostKeyDialog(question: PcResult.ConfirmHostKey, onAnswer: (Boolean)
         "ssh-rsa" -> "ssh_host_rsa_key.pub"
         else -> "ssh_host_ecdsa_key.pub"
     }
-    PondDialog("Is this your PC?", "It matches", { onAnswer(true) }, { onAnswer(false) }) {
+    val computer = question.computer
+    val folder = if (computer.system == ComputerSystem.WINDOWS) "C:\\ProgramData\\ssh\\" else "/etc/ssh/"
+    PondDialog("Is this really ${computer.name}?", "It matches", { onAnswer(true) }, { onAnswer(false) }) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val body = MaterialTheme.typography.bodyMedium
             val code = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-            Text("This is the first connection to ${question.target.host}. Its key has this fingerprint:", style = body)
+            Text("This is the first connection to ${computer.target.host}. Its key has this fingerprint:", style = body)
             Text(question.hostKey.fingerprint, style = code)
-            Text("Compare it with what this prints on the PC:", style = body)
-            Text("ssh-keygen -lf /etc/ssh/$file", style = code)
+            Text("Compare it with what this prints on the computer:", style = body)
+            Text("ssh-keygen -lf $folder$file", style = code)
             Text("Nothing has been sent yet. The key is remembered, and any other key is refused from then on.", style = body)
         }
     }

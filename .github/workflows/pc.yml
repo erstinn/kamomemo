@@ -1,0 +1,30 @@
+# Tests the clipboard scripts for the computers the phone sends text to.
+name: Computers
+on:
+  push:
+    branches: ["claude/**", main]
+    paths: ["pc/**", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -qy xvfb xauth xclip sway wl-clipboard shellcheck > /dev/null
+      - run: shellcheck pc/kamomemo-clip pc/*.sh && pc/test.sh
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pc/test-mac.sh
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: pc\windows\test.ps1

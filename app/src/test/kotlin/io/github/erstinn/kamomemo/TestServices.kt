@@ -23,12 +23,12 @@ const val NOTICE = "来月から電気料金のお支払いは口座振替をご
 class TestServices(context: Context) {
     var recognised = NOTICE
     val sent = mutableListOf<Pair<String, HostKey?>>()
+    val targets = mutableListOf<SshTarget>()
     var answer: (HostKey?) -> SendResult = { SendResult.Sent }
 
     private val database = Room.inMemoryDatabaseBuilder(context, KamoDatabase::class.java).build()
-    val settings = SettingsStore(
-        PreferenceDataStoreFactory.create { File.createTempFile("settings", ".preferences_pb").also { it.delete() } },
-    )
+    val stored = PreferenceDataStoreFactory.create { File.createTempFile("settings", ".preferences_pb").also { it.delete() } }
+    val settings = SettingsStore(stored)
     val scans = ScanRepository(database)
     val services = Services(
         scans = scans,
@@ -39,11 +39,18 @@ class TestServices(context: Context) {
         version = "1.0",
     )
 
+    /** Fills in the computer that is there from the start, and makes the phone's key. */
+    suspend fun setUpArch() {
+        settings.changeComputer(1) { it.copy(target = SshTarget("arch.local", 22, "me")) }
+        services.pc.createKey()
+    }
+
     private inner class FakeSsh : SshClient {
         override fun generateKey() = SshKeys.generate()
 
         override suspend fun send(text: String, target: SshTarget, privateKey: ByteArray, pinned: HostKey?): SendResult {
             sent += text to pinned
+            targets += target
             return answer(pinned)
         }
     }

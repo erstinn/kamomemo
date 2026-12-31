@@ -74,7 +74,7 @@ fun AboutScreen(version: String, dictionaryDate: String?, onBack: () -> Unit) {
                 Heading("Privacy")
                 Text(
                     "Text recognition and the dictionary work offline. Scans, words and settings stay on this phone and are left out of " +
-                        "backups. Text leaves the phone only when you tap “Copy to Arch”, and goes only to your PC.",
+                        "backups. Text leaves the phone only when you tap “Copy to” one of your computers, and goes only there.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Credit(PlatformCredits.recognition.text, *PlatformCredits.recognition.links)

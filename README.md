@@ -3,7 +3,7 @@
 An Android and iPhone app for collecting Japanese vocabulary from pictures. Take a photo, pick one
 from the gallery or share one from another app; KamoMemo reads the text offline and shows the words worth
 noting, with readings and English definitions. Copy a word or a whole sentence on the phone, or
-send it straight to the clipboard of your PC.
+send it straight to the clipboard of your Arch PC, MacBook or Windows PC.
 
 - **Vocab**: words in dictionary form with their reading. Particles, auxiliaries, pronouns, numbers
   and punctuation are left out. Nouns that form a word in JMdict are merged (口座 + 振替 → 口座振替)
@@ -65,23 +65,40 @@ Then choose your Apple ID as the team under *Signing & Capabilities* and press R
 What differs from Android:
 
 - To open a picture from another app, tap Share and then *KamoMemo*.
-- The first *Copy to Arch* makes iOS ask whether KamoMemo may find devices on your local network. Allow it.
-- The PC must have an Ed25519 or ECDSA host key, which OpenSSH makes by default. RSA alone is not enough.
+- The first copy to a computer makes iOS ask whether KamoMemo may find devices on your local network. Allow it.
+- The computer must have an Ed25519 or ECDSA host key, which OpenSSH makes by default. RSA alone is not enough.
 
-## Copy to Arch
+## Copy to your computers
 
-The phone sends the text over SSH to a small script, which hands it to `wl-copy` (Wayland) or
-`xclip` (X11).
+The phone sends the text over SSH to a small script on the computer, which puts it on the clipboard:
+with `wl-copy` (Wayland) or `xclip` (X11) on Linux, `pbcopy` on a Mac, and a scheduled task on
+Windows. Add as many computers as you like; the button sends to the one used last, and the arrow
+beside it lists the others.
 
-1. In the app, open Settings, enter the PC's address and your user name, and create a key.
-2. On the PC, run the command the app shows. It installs `kamomemo-clip` to `~/.local/bin`, tells
-   you what is missing, and asks before it adds the key to `~/.ssh/authorized_keys`:
+1. In the app, open Settings and choose a computer or add one. Enter its address and your user name,
+   and create a key.
+2. Turn on the computer's SSH server if it is not running yet:
+
+   | System  | How |
+   | ------- | --- |
+   | Arch    | `sudo systemctl enable --now sshd` |
+   | Mac     | System Settings, General, Sharing, Remote Login |
+   | Windows | In a Terminal run as administrator: `Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0`, then `Set-Service sshd -StartupType Automatic` and `Start-Service sshd` |
+
+3. In the KamoMemo folder on the computer, run the command the app shows. It installs the script, tells
+   you what is missing, and asks before it allows the key. On Linux and a Mac:
 
    ```bash
    pc/install.sh "ssh-ed25519 AAAA... kamomemo-android"
    ```
 
-3. In the app, tap *Send a test text* and compare the fingerprint with the one the script printed.
+   On Windows, in a Terminal run as administrator:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File pc\windows\install.ps1 "ssh-ed25519 AAAA... kamomemo-android"
+   ```
+
+4. In the app, tap *Send a test text* and compare the fingerprint with the one the script printed.
 
 How it is kept safe:
 
@@ -89,7 +106,7 @@ How it is kept safe:
   key from the Android Keystore, or in the iPhone's Keychain.
 - In `authorized_keys` the key is limited to the clipboard script with `restrict,command="..."`: no
   shell, no forwarding.
-- The PC's host key is pinned after you confirm it. A different key is refused before anything is sent.
+- Each computer's host key is pinned after you confirm it. A different key is refused before anything is sent.
 - The text travels on stdin and is never part of a command.
 
 ## How it is put together
@@ -100,7 +117,7 @@ How it is kept safe:
 | `shared` | What both phones share: Compose screens, history, settings |
 | `app`   | The Android app: ML Kit and the launcher icon |
 | `iosApp` | The iPhone app: a small Swift shell with SSH |
-| `pc`    | The clipboard script for the PC and its installer |
+| `pc`    | The clipboard scripts for Linux, Mac and Windows, and their installers |
 | `tools` | `build_dictionary.py`, which makes `app/src/main/assets/jmdict.bin` |
 
 ## Tests
@@ -112,6 +129,7 @@ pc/test.sh                      # the clipboard script on a private X11 and Wayl
 ```
 
 The iPhone tests need a Mac. GitHub runs them on every push, see `.github/workflows/ios.yml`.
+It also tries the clipboard scripts on a Mac and on Windows, see `.github/workflows/pc.yml`.
 
 The SSH tests start their own `sshd` on a free port with its own configuration. They do not touch
 `/etc/ssh` or `~/.ssh`. `./gradlew test` also writes pictures of the screens to `app/build/screenshots`.

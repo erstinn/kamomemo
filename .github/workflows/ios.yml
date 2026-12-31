@@ -4,13 +4,10 @@ name: iPhone
 on:
   push:
     branches: ["claude/**", main]
-    paths-ignore: ["**.md", "app/src/*/kotlin/**", "app/src/main/res/**", "pc/**"]
+    paths-ignore: ["**.md", "app/src/*/kotlin/**", "app/src/main/res/**", "pc/**", ".github/workflows/pc.yml"]
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: iphone-${{ github.ref }}
-  cancel-in-progress: true
 env:
   GRADLE_OPTS: -Dorg.gradle.console=plain
 

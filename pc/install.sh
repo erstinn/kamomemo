@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up this PC for KamoMemo's "Copy to Arch" button.
+# Sets up this Linux PC or Mac for KamoMemo. Windows has windows/install.ps1.
 #
 #     pc/install.sh                               install the clipboard script, check the rest
 #     pc/install.sh "ssh-ed25519 AAAA... name"    also allow the phone's key, after asking
@@ -11,13 +11,18 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 target=$HOME/.local/bin/kamomemo-clip
 keys=$HOME/.ssh/authorized_keys
+mac=
+[ "$(uname)" = Darwin ] && mac=yes
 
 say() { printf '\n%s\n' "$*"; }
 
-install -Dm755 "$here/kamomemo-clip" "$target"
+mkdir -p "$(dirname "$target")"
+install -m 755 "$here/kamomemo-clip" "$target"
 say "Installed $target"
 
-if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+if [ -n "$mac" ]; then
+    :
+elif [ -n "${WAYLAND_DISPLAY:-}" ]; then
     echo "This is a Wayland session."
     command -v wl-copy >/dev/null || echo "  Missing wl-copy. Run: sudo pacman -S wl-clipboard"
 elif [ -n "${DISPLAY:-}" ]; then
@@ -29,7 +34,8 @@ fi
 
 if [ "$#" -gt 0 ]; then
     key=$*
-    if ! [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/]+=*(\ [A-Za-z0-9@._-]+)?$ ]]; then
+    pattern='^ssh-ed25519 [A-Za-z0-9+/]+=*( [A-Za-z0-9@._-]+)?$'
+    if ! [[ $key =~ $pattern ]]; then
         echo "That does not look like the public key from the app. It starts with: ssh-ed25519 AAAA" >&2
         exit 1
     fi
@@ -56,8 +62,26 @@ if [ "$#" -gt 0 ]; then
     fi
 fi
 
-if [ "$(systemctl is-active sshd 2>/dev/null)" = active ] || [ "$(systemctl is-active sshd.socket 2>/dev/null)" = active ]; then
+running() {
+    if [ -n "$mac" ]; then
+        nc -z 127.0.0.1 22 >/dev/null 2>&1
+    else
+        [ "$(systemctl is-active sshd 2>/dev/null)" = active ] || [ "$(systemctl is-active sshd.socket 2>/dev/null)" = active ]
+    fi
+}
+
+addresses() {
+    if [ -n "$mac" ]; then
+        ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ {printf "%s ", $2}'
+    else
+        ip -4 -o addr show scope global 2>/dev/null | awk '{sub("/.*", "", $4); printf "%s ", $4}'
+    fi
+}
+
+if running; then
     say "The SSH server is running."
+elif [ -n "$mac" ]; then
+    say "The SSH server is not running. Turn on Remote Login in System Settings, General, Sharing."
 else
     say "The SSH server is not running. To start it now and at every boot:"
     echo "  sudo systemctl enable --now sshd"
@@ -65,7 +89,7 @@ fi
 
 echo "In the app's settings, enter"
 echo "  user: $(id -un)"
-echo "  host: one of $(ip -4 -o addr show scope global 2>/dev/null | awk '{sub("/.*", "", $4); printf "%s ", $4}')"
+echo "  host: one of $(addresses)"
 echo "On the first connection the app shows a fingerprint. It must be one of these:"
 for file in /etc/ssh/ssh_host_*_key.pub; do
     [ -r "$file" ] && echo "  $(ssh-keygen -lf "$file" | awk '{print $2, $NF}')"

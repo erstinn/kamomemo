@@ -70,15 +70,17 @@ final class WholeAppTests: XCTestCase {
 
         // The PC, as a new user would set it up.
         tap("Settings")
-        waitFor("Copy to Arch")
+        waitFor("Not set up yet").tap()
+        waitFor("1. The computer")
+        // Name, host, port and user. The port is 22 already.
         let fields = app.textFields.allElementsBoundByIndex
-        XCTAssertEqual(fields.count, 3, app.debugDescription)
-        fields[0].tap()
-        fields[0].typeText("127.0.0.1")
+        XCTAssertEqual(fields.count, 4, app.debugDescription)
         fields[1].tap()
-        fields[1].typeText("22")
+        fields[1].typeText("127.0.0.1")
         fields[2].tap()
-        fields[2].typeText(try XCTUnwrap(environment["KAMOMEMO_USER"]) + "\n")
+        fields[2].typeText("22")
+        fields[3].tap()
+        fields[3].typeText(try XCTUnwrap(environment["KAMOMEMO_USER"]) + "\n")
         screenshot("5-settings")
         app.swipeUp()
         tap("Create key")
@@ -88,14 +90,16 @@ final class WholeAppTests: XCTestCase {
         try "cat > \(folder.path)/received\n".write(to: folder.appendingPathComponent("clip"), atomically: true, encoding: .utf8)
         screenshot("6-key")
         tap("Back")
+        waitFor("Add a computer")
+        tap("Back")
 
         element("口座振替").tap()
         waitFor("direct debit")
         tap("Copy to Arch")
-        waitFor("Is this your PC?")
+        waitFor("Is this really Arch?")
         screenshot("7-fingerprint")
         tap("It matches")
-        waitFor("Copied to your PC")
+        waitFor("Copied to Arch")
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("received"), encoding: .utf8), "口座振替")
     }
 

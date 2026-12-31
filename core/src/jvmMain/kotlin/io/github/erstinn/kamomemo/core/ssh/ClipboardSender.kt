@@ -21,7 +21,8 @@ import java.util.Base64
 /** Sends text to the PC's clipboard: ssh user@host kamomemo-clip, with the text on stdin. */
 class ClipboardSender(
     private val connectTimeoutMillis: Int = 5_000,
-    private val commandTimeoutMillis: Int = 8_000,
+    /** Windows takes a few seconds to start the script the first time. */
+    private val commandTimeoutMillis: Int = 12_000,
 ) {
     /**
      * Blocks, so call it off the main thread. [privateKey] is the unencrypted OpenSSH key.

@@ -15,7 +15,7 @@ final class SshConnection: NSObject, SwiftSsh {
     private let commandTimeout: TimeAmount
     private let group = NIOTSEventLoopGroup(loopCount: 1)
 
-    init(connectTimeout: TimeAmount = .seconds(5), commandTimeout: TimeAmount = .seconds(8)) {
+    init(connectTimeout: TimeAmount = .seconds(5), commandTimeout: TimeAmount = .seconds(12)) {
         self.connectTimeout = connectTimeout
         self.commandTimeout = commandTimeout
     }
