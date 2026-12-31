@@ -1,4 +1,7 @@
+import java.net.URI
+import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest
 
@@ -88,6 +91,52 @@ abstract class IosData : DefaultTask() {
     }
 }
 
+/**
+ * ONNX Runtime for the iPhone, out of Microsoft's own NuGet package. Android gets the same version
+ * from Maven. The Swift package that Microsoft used to offer has disappeared.
+ */
+abstract class IosOnnxRuntime : DefaultTask() {
+    @get:Input
+    abstract val version: Property<String>
+
+    @get:Input
+    abstract val sha256: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Inject
+    abstract val archives: ArchiveOperations
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun fetch() {
+        val name = "microsoft.ml.onnxruntime"
+        val address = "https://api.nuget.org/v3-flatcontainer/$name/${version.get()}/$name.${version.get()}.nupkg"
+        val framework = temporaryDir.resolve("onnxruntime.zip")
+        ZipInputStream(URI(address).toURL().openStream().buffered()).use { nupkg ->
+            generateSequence { nupkg.nextEntry }.first { it.name == "runtimes/ios/native/onnxruntime.xcframework.zip" }
+            framework.outputStream().use { nupkg.copyTo(it) }
+        }
+        val found = MessageDigest.getInstance("SHA-256").digest(framework.readBytes()).joinToString("") { "%02x".format(it) }
+        check(found == sha256.get()) { "This is not the ONNX Runtime that was expected, its SHA-256 is $found" }
+        files.sync {
+            from(archives.zipTree(framework))
+            into(output)
+        }
+        framework.delete()
+    }
+}
+
+val iosOnnxRuntime = tasks.register<IosOnnxRuntime>("iosOnnxRuntime") {
+    description = "Fetches ONNX Runtime for the iPhone app."
+    version = libs.versions.onnxruntime
+    sha256 = "a161fe8628ed3bf8d97915bd34063fe115f58a1b9b0f4f0baec78c62487ac3ee"
+    output = layout.buildDirectory.dir("ios-frameworks")
+}
+
 val kuromojiFiles = configurations.create("kuromojiFiles") { isTransitive = false }
 dependencies.add(kuromojiFiles.name, libs.kuromoji.ipadic)
 
@@ -97,6 +146,7 @@ val iosData = tasks.register<IosData>("iosData") {
     ocr = ocrModels
     kuromoji.from(kuromojiFiles)
     output = layout.buildDirectory.dir("ios-data")
+    dependsOn(iosOnnxRuntime)
 }
 
 tasks.named<Test>("jvmTest") {
