@@ -57,6 +57,21 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
             PageLayout.arrange(lines.filter(::isText), orientation)
         }
 
+    /**
+     * Reads a page full of 田. A phone runs code slowly until it has seen it at work for a while,
+     * and the first real picture should not have to wait for that.
+     */
+    suspend fun practise(): Page {
+        val size = 960
+        val colors = IntArray(size * size) { i ->
+            val x = i % size % 30
+            val y = i / size % 48
+            val isInk = x < 24 && y < 24 && (x % 11 < 2 || y % 11 < 2)
+            if (isInk && i % size in 30 until 510 && i / size in 48 until 816) 0 else 0xFFFFFF
+        }
+        return read(PixelsSource(Pixels(size, size, colors)))
+    }
+
     /** The end of a line can be found a second time by itself. */
     private fun withoutDoubles(found: List<Slab>) =
         found.filter { small -> small.length > small.thickness * 3 || found.none { it !== small && it.length > small.length && it.covers(small) } }

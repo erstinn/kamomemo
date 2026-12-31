@@ -166,25 +166,26 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanState())
 
+    private val readerWarmUp: Job
+
     init {
         warmUp { services.vocabulary.warmUp() }
-        warmUp { services.reader.warmUp() }
+        readerWarmUp = warmUp { services.reader.warmUp() }
         scanId.value?.let(::loadImage)
     }
 
-    private fun warmUp(part: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                part()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Reported when the first scan needs it.
-            }
+    private fun warmUp(part: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            part()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Reported when the first scan needs it.
         }
     }
 
     fun read(source: PictureSource) {
+        readerWarmUp.cancel()
         val previous = readingJob
         readingJob = viewModelScope.launch {
             previous?.cancelAndJoin()

@@ -47,6 +47,9 @@ private final class OnnxNetwork: SwiftNetwork {
         try check(ort.SetIntraOpNumThreads(options, threads))
         // Without this, idle threads spin while they wait for work, which only warms the phone.
         try check(ort.AddSessionConfigEntry(options, "session.intra_op.allow_spinning", "0"))
+        // Otherwise it keeps all the memory it ever needed, and that once for every size of picture.
+        try check(ort.DisableMemPattern(options))
+        try check(ort.DisableCpuMemArena(options))
         try check(ort.CreateSession(environment, path, options, &session))
         try check(ort.CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &memory))
 

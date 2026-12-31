@@ -3,13 +3,12 @@ package io.github.erstinn.kamomemo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Debug
 import androidx.core.graphics.scale
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import io.github.erstinn.kamomemo.ocr.JapaneseTextReader
 import io.github.erstinn.kamomemo.ocr.Pictures
 import java.io.File
@@ -60,6 +59,8 @@ class OcrBenchmark {
                 val text = runBlocking { read(file) }
                 val millis = (System.nanoTime() - start) / 1_000_000
                 JSONObject().put("text", text).put("millis", millis).put("peakMb", memory.stop())
+                    .put("nativeMb", Debug.getNativeHeapAllocatedSize() shr 20)
+                    .put("javaMb", Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20)
             }
             if (results != null) File(output, "$name$set.json").writeText(results.toString())
         }
@@ -69,7 +70,7 @@ class OcrBenchmark {
     fun readsEveryPicture() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
         val reader = JapaneseTextReader(context)
-        // Loading the networks is not part of reading a picture.
+        // The app does this while it starts.
         runBlocking { reader.warmUp() }
         readEveryPicture("") { reader.read(Pictures.load(context.contentResolver, Uri.fromFile(it))).text }
     }
@@ -93,7 +94,7 @@ class OcrBenchmark {
     @Test
     fun recordsWhatMlKitSees() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
-        val recognizer = TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+        val recognizer = mlKit()
         for (set in SETS) {
             val results = forEachPicture(set) { _, file ->
                 val whole = checkNotNull(BitmapFactory.decodeFile(file.path))

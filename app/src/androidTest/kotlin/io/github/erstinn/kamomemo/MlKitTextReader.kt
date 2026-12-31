@@ -1,9 +1,13 @@
 package io.github.erstinn.kamomemo
 
+import android.content.ContextWrapper
 import android.graphics.Bitmap
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import io.github.erstinn.kamomemo.core.text.LineJoiner
 import io.github.erstinn.kamomemo.core.text.OcrBlock
@@ -16,9 +20,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
+/** Only the tests still bring ML Kit along, so it has to look for its parts in their package and not in the app's. */
+fun mlKit(): TextRecognizer {
+    val tests = object : ContextWrapper(InstrumentationRegistry.getInstrumentation().context) {
+        override fun getApplicationContext() = this
+    }
+    MlKit.initialize(tests)
+    return TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+}
+
 /** What the app used up to version 1.1, to compare with. */
 class MlKitTextReader {
-    private val recognizer by lazy { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) }
+    private val recognizer = mlKit()
 
     suspend fun read(picture: Bitmap): String {
         val result = suspendCancellableCoroutine { continuation ->

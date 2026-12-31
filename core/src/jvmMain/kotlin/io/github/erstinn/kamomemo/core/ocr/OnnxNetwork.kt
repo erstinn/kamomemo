@@ -12,6 +12,9 @@ class OnnxNetwork(model: ByteArray, threads: Int) : Network, AutoCloseable {
         options.setIntraOpNumThreads(threads)
         // Without this, idle threads spin while they wait for work, which only warms the phone.
         options.addConfigEntry("session.intra_op.allow_spinning", "0")
+        // Otherwise it keeps all the memory it ever needed, and that once for every size of picture.
+        options.setMemoryPatternOptimization(false)
+        options.setCPUArenaAllocator(false)
         environment.createSession(model, options)
     }
     private val input = session.inputNames.first()

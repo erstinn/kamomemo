@@ -14,7 +14,7 @@ interface TextReader {
     /** What the picture says. Stops when it is cancelled. [onProgress] gets a number from 0 to 1, on any thread. */
     suspend fun read(picture: Picture, orientation: Orientation = Orientation.AUTO, onProgress: (Float) -> Unit = {}): Page
 
-    /** Gets ready, so that the first picture does not have to wait. */
+    /** Gets ready, so that the first picture does not have to wait. Can be cancelled when it has come. */
     suspend fun warmUp() {}
 }
 
@@ -40,12 +40,12 @@ class JapaneseTextReader(files: OcrFiles, cores: Int) : TextReader {
         )
     }
 
-    override suspend fun read(picture: Picture, orientation: Orientation, onProgress: (Float) -> Unit): Page {
-        warmUp()
-        return pages.read(picture.pixels, orientation, onProgress)
-    }
+    override suspend fun read(picture: Picture, orientation: Orientation, onProgress: (Float) -> Unit): Page =
+        loaded().read(picture.pixels, orientation, onProgress)
 
     override suspend fun warmUp() {
-        withContext(Dispatchers.IO) { pages }
+        loaded().practise()
     }
+
+    private suspend fun loaded() = withContext(Dispatchers.IO) { pages }
 }
