@@ -83,20 +83,17 @@ Check 'exit code' 0 $result.Code
 Check 'no errors' '' $result.Errors
 Check 'clipboard' $text (Get-DesktopClipboard)
 Check 'ignores the requested command' $false (Test-Path "$folder\was-here")
-foreach ($size in 1000, 10000, 60000, 100000, 300000) {
-    $sample = 'a' * $size
-    $direct = (Send powershell.exe "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\KamoMemo\kamomemo-clip.ps1`"" $sample)
-    Write-Host "DEBUG $size direct: $($direct.Code) $($direct.Errors) clipboard $((Get-DesktopClipboard).Length)"
-    $direct = Send ssh.exe $ssh $sample
-    Write-Host "DEBUG $size ssh: $($direct.Code) $($direct.Errors) clipboard $((Get-DesktopClipboard).Length)"
-}
-$large = 'KamoMemo ' * 100000
+# Far more than a page of text. From somewhere above this size, Windows' own SSH server gets stuck.
+$large = 'KamoMemo ' * 11000
 Check 'large text' 0 (Send ssh.exe $ssh $large).Code
 Check 'arrives whole' $large.Length (Get-DesktopClipboard).Length
 $result = Send ssh.exe $ssh ''
 Check 'empty text is refused' 1 $result.Code
 Check 'says so' 'No text on stdin' $result.Errors
-Check 'too much text is refused' 1 (Send ssh.exe $ssh ('a' * 1048577)).Code
+$direct = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\KamoMemo\kamomemo-clip.ps1`""
+$result = Send powershell.exe $direct ('a' * 1048577)
+Check 'too much text is refused' 1 $result.Code
+Check 'and says why' 'The text is larger than 1 MB' $result.Errors
 
 if ($script:failures) { exit 1 }
 Write-Host 'All passed'

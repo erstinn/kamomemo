@@ -105,7 +105,7 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/xcode/Build/Products/Release-iphoneos/KamoMemo.app Payload/
-          ls -la Payload/KamoMemo.app Payload/KamoMemo.app/ios-data
+          ls -la Payload/KamoMemo.app Payload/KamoMemo.app/ios-data Payload/KamoMemo.app/Frameworks
           plutil -p Payload/KamoMemo.app/Info.plist
           zip -qry KamoMemo.ipa Payload
           ls -la KamoMemo.ipa
