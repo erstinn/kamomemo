@@ -24,6 +24,7 @@ jobs:
             ~/.konan
             ~/.gradle/caches/modules-2
           key: konan-core-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-
       - run: ./gradlew :core:iosSimulatorArm64Test
 
   app:
@@ -38,6 +39,7 @@ jobs:
             ~/.konan
             ~/.gradle/caches/modules-2
           key: konan-app-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-
       - name: Make the project
         run: |
           brew install --quiet xcodegen
@@ -92,6 +94,7 @@ jobs:
             ~/.konan
             ~/.gradle/caches/modules-2
           key: konan-ipa-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: konan-
       - name: Build
         run: |
           set -o pipefail
