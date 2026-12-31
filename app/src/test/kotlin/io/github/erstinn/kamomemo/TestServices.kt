@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
 import io.github.erstinn.kamomemo.core.ssh.HostKey
 import io.github.erstinn.kamomemo.core.ssh.SendResult
+import io.github.erstinn.kamomemo.core.ssh.SshClient
+import io.github.erstinn.kamomemo.core.ssh.SshKeys
 import io.github.erstinn.kamomemo.core.ssh.SshTarget
 import io.github.erstinn.kamomemo.data.KamoDatabase
 import io.github.erstinn.kamomemo.data.ScanRepository
@@ -33,11 +35,18 @@ class TestServices(context: Context) {
         settings = settings,
         vocabulary = Vocabulary(context),
         reader = { recognised },
-        pc = PcClipboard(settings, PlainBox) { text: String, _: SshTarget, _: ByteArray, pinned: HostKey? ->
-            sent += text to pinned
-            answer(pinned)
-        },
+        pc = PcClipboard(settings, PlainBox, FakeSsh()),
+        version = "1.0",
     )
+
+    private inner class FakeSsh : SshClient {
+        override fun generateKey() = SshKeys.generate()
+
+        override suspend fun send(text: String, target: SshTarget, privateKey: ByteArray, pinned: HostKey?): SendResult {
+            sent += text to pinned
+            return answer(pinned)
+        }
+    }
 
     private object PlainBox : SecretBox {
         override fun encrypt(plain: ByteArray): String = Base64.getEncoder().encodeToString(plain)

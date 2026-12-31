@@ -1,8 +1,5 @@
 package io.github.erstinn.kamomemo
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -14,6 +11,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.erstinn.kamomemo.ocr.pictureSource
 import io.github.erstinn.kamomemo.ui.KamoNavigation
 import io.github.erstinn.kamomemo.ui.scan.ScanViewModel
 import io.github.erstinn.kamomemo.ui.theme.KamoTheme
@@ -45,7 +43,7 @@ class MainActivity : ComponentActivity() {
 
     private fun readShared(intent: Intent) {
         val uri = sharedPicture(intent, packageName) ?: return
-        scan.read(contentResolver, uri)
+        scan.read(pictureSource(contentResolver, uri))
         shares.value++
     }
 
@@ -57,8 +55,4 @@ class MainActivity : ComponentActivity() {
             return uri.takeIf { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
         }
     }
-}
-
-fun Context.copyToClipboard(text: String) {
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("KamoMemo", text))
 }

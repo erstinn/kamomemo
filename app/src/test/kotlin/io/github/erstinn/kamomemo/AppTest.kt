@@ -34,6 +34,7 @@ import io.github.erstinn.kamomemo.core.ssh.HostKey
 import io.github.erstinn.kamomemo.core.ssh.SendResult
 import io.github.erstinn.kamomemo.core.ssh.SshFailure
 import io.github.erstinn.kamomemo.core.ssh.SshTarget
+import io.github.erstinn.kamomemo.ocr.pictureSource
 import io.github.erstinn.kamomemo.ui.KamoNavigation
 import io.github.erstinn.kamomemo.ui.scan.ScanViewModel
 import io.github.erstinn.kamomemo.ui.theme.KamoTheme
@@ -97,7 +98,7 @@ class AppTest {
 
     private fun scan(text: String = NOTICE) {
         test.recognised = text
-        viewModel.read(compose.activity.contentResolver, Uri.fromFile(page(text)))
+        viewModel.read(pictureSource(compose.activity.contentResolver, Uri.fromFile(page(text))))
         waitForText("Vocab")
         waitUntil { viewModel.state.value.words != null }
         compose.waitForIdle()
@@ -318,7 +319,7 @@ class AppTest {
     @Test
     fun `a picture without text says so`() {
         test.recognised = ""
-        viewModel.read(compose.activity.contentResolver, Uri.fromFile(page("")))
+        viewModel.read(pictureSource(compose.activity.contentResolver, Uri.fromFile(page(""))))
         waitForText("No Japanese text found")
         waitForText("Hello, little duck!")
     }

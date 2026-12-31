@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import androidx.core.content.res.ResourcesCompat
+import android.graphics.Typeface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.erstinn.kamomemo.core.ssh.ClipboardSender
@@ -15,6 +15,7 @@ import io.github.erstinn.kamomemo.core.text.SentenceSplitter
 import io.github.erstinn.kamomemo.data.KeystoreSecretBox
 import io.github.erstinn.kamomemo.data.Vocabulary
 import io.github.erstinn.kamomemo.ocr.MlKitTextReader
+import io.github.erstinn.kamomemo.ocr.Picture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -38,7 +39,7 @@ class DeviceTest {
         canvas.rotate(tilt, bitmap.width / 2f, bitmap.height / 2f)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = 46f
-            typeface = ResourcesCompat.getFont(context, R.font.mplus_rounded_medium)
+            typeface = Typeface.createFromAsset(context.assets, "composeResources/io.github.erstinn.kamomemo.resources/font/mplus_rounded_medium.ttf")
         }
         lines.forEachIndexed { i, line -> canvas.drawText(line, 80f, 120f + i * 78, paint) }
         return bitmap
@@ -52,20 +53,20 @@ class DeviceTest {
 
     @Test
     fun readsWrappedJapaneseText() = runBlocking {
-        val text = MlKitTextReader().read(page(*notice))
+        val text = MlKitTextReader().read(Picture(page(*notice)))
         assertEquals(listOf("来月から電気料金のお支払いは口座振替をご利用いただけます。", "お申し込みは窓口までお越しください。"), SentenceSplitter.split(text))
     }
 
     @Test
     fun readsTiltedText() = runBlocking {
-        val text = MlKitTextReader().read(page(*notice, tilt = 3f))
+        val text = MlKitTextReader().read(Picture(page(*notice, tilt = 3f)))
         assertFalse(text, '\n' in text)
         assertTrue(text, "口座振替をご利用" in text)
     }
 
     @Test
     fun picturesWithoutTextGiveNothing() = runBlocking {
-        assertEquals("", MlKitTextReader().read(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)))
+        assertEquals("", MlKitTextReader().read(Picture(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888))))
     }
 
     @Test

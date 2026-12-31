@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "KamoMemo"
-include(":core", ":app")
+include(":core", ":shared", ":app")
