@@ -106,7 +106,7 @@ final class WholeAppTests: XCTestCase {
         try "cat > \(folder.path)/received\n".write(to: folder.appendingPathComponent("clip"), atomically: true, encoding: .utf8)
         screenshot("6-key")
         tap("Back")
-        waitFor("Add a computer")
+        scrollTo("Add a computer")
         tap("Back")
 
         // The word is still selected.
