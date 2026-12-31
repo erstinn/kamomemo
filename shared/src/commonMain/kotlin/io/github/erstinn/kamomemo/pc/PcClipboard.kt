@@ -61,6 +61,9 @@ class PcClipboard(
                     "${target.host} does not answer. Is it awake, and is the phone on the same network?"
                 SshFailure.REFUSED ->
                     "${target.host} is on, but no SSH server answers on port ${target.port}. On the PC: sudo systemctl enable --now sshd"
+                SshFailure.LOCAL_NETWORK_DENIED ->
+                    "The iPhone does not let KamoMemo reach other computers. Allow it in the iPhone's Settings, under " +
+                        "Privacy & Security, Local Network, and try again."
                 SshFailure.HOST_KEY_CHANGED ->
                     "Not sent: ${target.host} identified itself with a different key than before. If you reinstalled it, " +
                         "forget the old key in Settings. If not, another computer may be posing as yours."

@@ -39,6 +39,9 @@ enum class SshFailure {
     UNKNOWN_HOST,
     UNREACHABLE,
     REFUSED,
+
+    /** The iPhone asks the user before an app may reach other computers at home. */
+    LOCAL_NETWORK_DENIED,
     HOST_KEY_CHANGED,
     KEY_REJECTED,
     CONNECTION_LOST,

@@ -1,0 +1,161 @@
+import XCTest
+
+/// Uses the app the way a person does, on a simulator whose photo library ends with test/notice.png.
+final class WholeAppTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let environment = ProcessInfo.processInfo.environment
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    private func screenshot(_ name: String) {
+        guard let folder = environment["KAMOMEMO_SCREENSHOTS"] else { return }
+        let picture = XCUIScreen.main.screenshot().pngRepresentation
+        try? picture.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+
+    private func element(_ text: String, in application: XCUIApplication? = nil) -> XCUIElement {
+        let found = NSPredicate(format: "label CONTAINS %@", text)
+        return (application ?? app).descendants(matching: .any).matching(found).firstMatch
+    }
+
+    @discardableResult
+    private func waitFor(_ text: String, _ seconds: TimeInterval = 20, line: UInt = #line) -> XCUIElement {
+        let found = element(text)
+        if !found.waitForExistence(timeout: seconds) {
+            screenshot("failed-line-\(line)")
+            print("SCREEN: \(app.debugDescription)")
+            XCTFail("“\(text)” did not appear", line: line)
+        }
+        return found
+    }
+
+    private func button(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    private func tap(_ label: String, line: UInt = #line) {
+        let found = button(label)
+        if !found.waitForExistence(timeout: 10) {
+            screenshot("failed-line-\(line)")
+            print("SCREEN: \(app.debugDescription)")
+            XCTFail("No button “\(label)”", line: line)
+        }
+        found.tap()
+    }
+
+    /// The newest picture in the photo picker, which belongs to another app.
+    private func choosePicture() {
+        tap("Choose a picture")
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
+        screenshot("2-picker")
+        photo.tap()
+        waitFor("口座振替", 60)
+    }
+
+    func test1ScanReadCopyAndSend() throws {
+        app.launch()
+        waitFor("Hello, little duck!", 60)
+        screenshot("1-home")
+        choosePicture()
+        screenshot("3-vocab")
+        XCTAssertFalse(button("Copy").isEnabled)
+        element("口座振替").tap()
+        waitFor("direct debit")
+        screenshot("4-meaning")
+        tap("Copy")
+        waitFor("Copied")
+
+        // The PC, as a new user would set it up.
+        tap("Settings")
+        waitFor("Copy to Arch")
+        let fields = app.textFields.allElementsBoundByIndex
+        XCTAssertEqual(fields.count, 3, app.debugDescription)
+        fields[0].tap()
+        fields[0].typeText("127.0.0.1")
+        fields[1].tap()
+        fields[1].typeText("22")
+        fields[2].tap()
+        fields[2].typeText(try XCTUnwrap(environment["KAMOMEMO_USER"]) + "\n")
+        screenshot("5-settings")
+        app.swipeUp()
+        tap("Create key")
+        let line = waitFor("restrict,command=").label
+        let folder = URL(fileURLWithPath: try XCTUnwrap(environment["KAMOMEMO_SSHD"]))
+        try (line + "\n").write(to: folder.appendingPathComponent("authorized_keys"), atomically: true, encoding: .utf8)
+        try "cat > \(folder.path)/received\n".write(to: folder.appendingPathComponent("clip"), atomically: true, encoding: .utf8)
+        screenshot("6-key")
+        tap("Back")
+
+        element("口座振替").tap()
+        waitFor("direct debit")
+        tap("Copy to Arch")
+        waitFor("Is this your PC?")
+        screenshot("7-fingerprint")
+        tap("It matches")
+        waitFor("Copied to your PC")
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("received"), encoding: .utf8), "口座振替")
+    }
+
+    func test2SentencesEditAndHistory() throws {
+        app.launch()
+        waitFor("Hello, little duck!", 60)
+        choosePicture()
+        tap("Sentence")
+        waitFor("お申し込みは窓口までお越しください。").tap()
+        screenshot("8-sentence")
+        tap("Edit")
+        waitFor("Done")
+        screenshot("9-edit")
+        tap("Done")
+        waitFor("Vocab")
+
+        // Closing the app must not lose anything.
+        app.terminate()
+        app.launch()
+        waitFor("Hello, little duck!", 60)
+        tap("History")
+        waitFor("来月から電気料金")
+        screenshot("10-history")
+        element("来月から電気料金").tap()
+        waitFor("口座振替")
+        tap("History")
+        tap("Delete all scans")
+        tap("Delete all")
+        waitFor("Nothing here yet")
+        tap("Back")
+        tap("Settings")
+        app.swipeUp()
+        app.swipeUp()
+        app.swipeUp()
+        element("About KamoMemo").tap()
+        waitFor("Electronic Dictionary Research and Development Group")
+        screenshot("11-about")
+    }
+
+    func test3AppearsInTheShareSheetOfPhotos() throws {
+        app.launch()
+        waitFor("Hello, little duck!", 60)
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        for title in ["Continue", "Not Now"] where photos.buttons[title].waitForExistence(timeout: 5) { photos.buttons[title].tap() }
+        let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).allElementsBoundByIndex.last
+        try XCTUnwrap(photo, photos.debugDescription).tap()
+        let share = photos.buttons["Share"].firstMatch
+        XCTAssertTrue(share.waitForExistence(timeout: 20), photos.debugDescription)
+        share.tap()
+        let entry = element("KamoMemo", in: photos)
+        if !entry.waitForExistence(timeout: 20) {
+            screenshot("failed-share")
+            print("SCREEN: \(photos.debugDescription)")
+            XCTFail("KamoMemo is not in the share sheet")
+        }
+        screenshot("12-share")
+        entry.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        waitFor("口座振替", 60)
+        screenshot("13-shared")
+    }
+}

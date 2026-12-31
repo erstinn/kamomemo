@@ -10,3 +10,8 @@ local.properties
 *.jks
 *.keystore
 __pycache__/
+
+# Made by XcodeGen
+iosApp/*.xcodeproj/
+iosApp/KamoMemo/Info.plist
+*.ipa

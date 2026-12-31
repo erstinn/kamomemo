@@ -1,26 +1,118 @@
-name: iPhone app
-
+# Builds and tests the iPhone app, which needs a Mac. The result is KamoMemo.ipa, without a
+# signature: the README says how to put it on an iPhone.
+name: iPhone
 on:
   push:
     branches: ["claude/**", main]
-
+    paths-ignore: ["**.md", "app/src/*/kotlin/**", "app/src/main/res/**", "pc/**"]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GRADLE_OPTS: -Dorg.gradle.console=plain
 
 jobs:
-  build:
+  core:
+    name: Words and dictionary
     runs-on: macos-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: What this Mac has
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches/modules-2
+          key: konan-core-${{ hashFiles('gradle/libs.versions.toml') }}
+      - run: ./gradlew :core:iosSimulatorArm64Test
+
+  app:
+    name: The app on a simulator
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches/modules-2
+          key: konan-app-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Make the project
         run: |
-          sw_vers; uname -m; xcodebuild -version; swift --version
-          /usr/libexec/java_home -V || true; env | grep JAVA_HOME || true
-          xcrun simctl list devices available | tail -40
-          xcrun simctl list runtimes
-          sw_vers > mac.txt
+          brew install --quiet xcodegen
+          ./gradlew :core:iosData
+          cd iosApp && xcodegen
+      - name: Build
+        run: |
+          set -o pipefail
+          xcrun simctl create kamo "iPhone 17"
+          xcodebuild build-for-testing -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -configuration Debug \
+            -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode 2>&1 |
+            tee "$RUNNER_TEMP/build.log" | grep -E "error:|^e: |warning: unre|BUILD|FAILED|Undefined|ld:" || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Test
+        run: |
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          iosApp/test/sshd.sh "$RUNNER_TEMP/sshd"
+          xcrun simctl bootstatus kamo -b > /dev/null
+          xcrun simctl addmedia kamo iosApp/test/notice.png
+          export TEST_RUNNER_KAMOMEMO_SSHD="$RUNNER_TEMP/sshd" TEST_RUNNER_KAMOMEMO_USER="$USER" TEST_RUNNER_KAMOMEMO_SCREENSHOTS="$RUNNER_TEMP/screenshots"
+          status=0
+          xcodebuild test-without-building -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo \
+            -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
+          grep -E "^Test Case.*(passed|failed)|error:|RECOGNISED|\*\* TEST" "$RUNNER_TEMP/test.log" | cut -c1-600
+          if [ $status != 0 ]; then
+            echo "::group::Screens"; grep -A150 "SCREEN:" "$RUNNER_TEMP/test.log" | cut -c1-220 | head -700; echo "::endgroup::"
+            echo "::group::SSH server"; tail -60 "$RUNNER_TEMP/sshd/log"; echo "::endgroup::"
+          fi
+          exit $status
+      - name: Screenshots
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/screenshots" || exit 0
+          for f in *.png; do
+            sips -Z 900 -s format jpeg -s formatOptions 60 "$f" --out "$f.jpg" > /dev/null
+            echo "PICTURE $f $(base64 -i "$f.jpg" | tr -d '\n')"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
+
+  ipa:
+    name: KamoMemo.ipa
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches/modules-2
+          key: konan-ipa-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Build
+        run: |
+          set -o pipefail
+          brew install --quiet xcodegen
+          ./gradlew :core:iosData
+          (cd iosApp && xcodegen)
+          xcodebuild build -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build/xcode CODE_SIGNING_ALLOWED=NO 2>&1 |
+            tee "$RUNNER_TEMP/build.log" | grep -E "error:|^e: |BUILD|FAILED|Undefined|ld:" || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Pack
+        run: |
+          mkdir Payload
+          cp -R build/xcode/Build/Products/Release-iphoneos/KamoMemo.app Payload/
+          ls -la Payload/KamoMemo.app Payload/KamoMemo.app/ios-data
+          plutil -p Payload/KamoMemo.app/Info.plist
+          zip -qry KamoMemo.ipa Payload
+          ls -la KamoMemo.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: probe
-          path: mac.txt
+          name: KamoMemo-iPhone
+          path: KamoMemo.ipa

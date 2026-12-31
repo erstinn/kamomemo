@@ -1,0 +1,91 @@
+# The Xcode project, made by XcodeGen: cd iosApp && xcodegen
+name: KamoMemo
+options:
+  bundleIdPrefix: io.github.erstinn
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  NIOSSH:
+    url: https://github.com/apple/swift-nio-ssh
+    exactVersion: 0.15.5
+  NIOTransportServices:
+    url: https://github.com/apple/swift-nio-transport-services
+    exactVersion: 1.28.1
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1"
+  MARKETING_VERSION: "1.0"
+  CURRENT_PROJECT_VERSION: "1"
+  ARCHS: arm64
+targets:
+  KamoMemo:
+    type: application
+    platform: iOS
+    sources:
+      - KamoMemo
+      # The dictionary and the tokenizer's tables: ./gradlew :core:iosData
+      - path: ../core/build/ios-data
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: NIOSSH
+      - package: NIOTransportServices
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: io.github.erstinn.kamomemo
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      ENABLE_USER_SCRIPT_SANDBOXING: false
+      FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+      OTHER_LDFLAGS: $(inherited) -framework Shared
+    preBuildScripts:
+      - name: Build the shared Kotlin code
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :core:iosData :shared:embedAndSignAppleFrameworkForXcode
+    info:
+      path: KamoMemo/Info.plist
+      properties:
+        CFBundleDisplayName: KamoMemo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CADisableMinimumFrameDurationOnPhone: true
+        UILaunchScreen:
+          UIColorName: Vanilla
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: To take a picture of the text you want to read.
+        NSLocalNetworkUsageDescription: To send text to your PC when you tap “Copy to Arch”.
+        # Shows the app in the share sheet of pictures. iOS hands over a copy.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Picture
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.image
+  KamoMemoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [KamoMemoTests]
+    dependencies:
+      - target: KamoMemo
+    settings:
+      FRAMEWORK_SEARCH_PATHS: $(inherited) $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+      GENERATE_INFOPLIST_FILE: true
+  KamoMemoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [KamoMemoUITests]
+    dependencies:
+      - target: KamoMemo
+    settings:
+      GENERATE_INFOPLIST_FILE: true
+schemes:
+  KamoMemo:
+    build:
+      targets:
+        KamoMemo: all
+    test:
+      targets: [KamoMemoTests, KamoMemoUITests]
