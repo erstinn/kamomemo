@@ -54,7 +54,9 @@ object LineJoiner {
         if (endsSentence(text) || startsNewItem(nextText)) return false
         // Side by side: table cells or columns, not a wrapped line.
         if (next.top < line.bottom - size * 0.5) return false
-        if (next.top - line.bottom > size * (if (sameBlock) 1.25 else 1.6)) return false
+        // Entries of a menu are further apart than lines. But the last few characters of a sentence are no entry.
+        val isEnding = nextText.length <= 3 && endsSentence(nextText)
+        if (next.top - line.bottom > size * (if (sameBlock && !isEnding) 1.25 else 1.6)) return false
         // A heading above body text.
         if (max(line.height, next.height) > min(line.height, next.height) * 1.5) return false
         // The next line starts a new, indented paragraph.

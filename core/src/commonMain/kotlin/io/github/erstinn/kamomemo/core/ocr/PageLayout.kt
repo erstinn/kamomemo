@@ -55,7 +55,7 @@ class TextLine(val place: Slab, val characters: List<ReadCharacter>) {
     fun without(first: Int) = TextLine(place, characters.drop(first))
 
     /** The characters as lines of their own. */
-    fun apart() = characters.map { character ->
+    fun apart() = characters.filter { it.text.isNotBlank() }.map { character ->
         val along = (character.at - 0.5f) * place.length
         val x = place.x + along * cos(place.angle)
         val y = place.y + along * sin(place.angle)
@@ -104,7 +104,7 @@ object PageLayout {
 
         val placed = Paper(found).lay(found, vertical, isCertain = orientation != Orientation.AUTO)
         val furigana = placed.filter { small -> placed.any { small.isFuriganaOf(it) } }.toSet()
-        val lines = joinPieces(placed - furigana)
+        val lines = joinPieces(placed - furigana).let { all -> all.map { it.sizedLike(it.lineBefore(all)) } }
 
         // Vertical text is laid out like horizontal text on a page that is turned by a quarter:
         // the first line is the one on the right, and the page's upper half is its left column.
@@ -135,6 +135,8 @@ object PageLayout {
     private fun isGutter(line: Flat, next: Flat, all: List<Flat>): Boolean {
         val middle = (line.end + next.start) / 2
         val size = min(line.size, next.size)
+        // On squared paper, all characters end where the next ones begin.
+        if (next.start - line.end < size * 0.25f) return false
         val near = all.filter {
             it !== line && it !== next && it.vertical == line.vertical && it.size in size * 0.7f..size * 1.4f &&
                 abs((it.top + it.bottom) - (line.top + line.bottom)) / 2 < size * 5
@@ -192,6 +194,20 @@ private class Flat(
         return next.start - end in -large * 0.9f..large * widest
     }
 
+    /** For the last few characters of a paragraph, the line that they belong to. */
+    fun lineBefore(all: List<Flat>): Flat? {
+        if (text.length > 3 || text.last() !in "。！？」』") return null
+        return all.filter { it.vertical == vertical && it.length > it.size * 4 && abs(it.start - start) < it.size * 2 && top - it.bottom in -it.size * 0.5f..it.size * 1.5f }
+            .minByOrNull { abs(top - it.bottom) }
+    }
+
+    /** The finder leaves so much room around a few characters that they seem to be larger than the others. */
+    fun sizedLike(line: Flat?): Flat {
+        if (line == null || size !in line.size * 0.6f..line.size * 1.8f) return this
+        val middle = (top + bottom) / 2
+        return Flat(lines, vertical, start, end, middle - line.size / 2, middle + line.size / 2)
+    }
+
     fun distanceTo(other: Flat): Float =
         max(0f, max(start - other.end, other.start - end)) + max(0f, max(top - other.bottom, other.top - bottom))
 
@@ -201,8 +217,11 @@ private class Flat(
         val gap = line.top - bottom
         if (gap < -max(size * 0.7f, line.size * 0.3f) || gap > size * 0.6f) return false
         if (min(end, line.end) - max(start, line.start) < length * 0.6f) return false
+        val isTiny = size < line.size * 0.62f
         // Tiny furigana can look like anything.
-        if (size < line.size * 0.62f && text.length <= 2) return true
+        if (isTiny && text.length <= 2) return true
+        // But a full stop means that this is the end of a paragraph.
+        if (!isTiny && text.last() in "。、！？」』…") return false
         val letters = text.filter { it.isLetter() }
         return letters.isNotEmpty() && letters.all { it.isHiragana() || it.isKatakana() } && line.hasKanji(start - size, end + size)
     }

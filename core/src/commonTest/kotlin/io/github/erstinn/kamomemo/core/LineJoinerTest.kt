@@ -11,11 +11,11 @@ class LineJoinerTest {
     private val size = 40
 
     /** Lays lines out like a page: 40 px characters, 60 px line pitch. */
-    private fun block(vararg lines: String, left: Int = 100, top: Int = 100, height: Int = size) = OcrBlock(
+    private fun block(vararg lines: String, left: Int = 100, top: Int = 100, height: Int = size, pitch: Int = height * 3 / 2) = OcrBlock(
         lines.mapIndexed { i, raw ->
             val text = raw.trimStart('　')
             val x = left + (raw.length - text.length) * height
-            val y = top + i * height * 3 / 2
+            val y = top + i * pitch
             val width = text.sumOf { if (it.code < 128) height / 2 else height }
             OcrLine(text, x, y, x + width, y + height)
         },
@@ -78,6 +78,14 @@ class LineJoinerTest {
         assertEquals("アカウント設定\n通知\nログアウト", LineJoiner.join(listOf(block("アカウント設定", "通知", "ログアウト"))))
         val separateBlocks = listOf(block("プライバシー設定", top = 100), block("言語", top = 160), block("ヘルプ", top = 220))
         assertEquals("プライバシー設定\n言語\nヘルプ", LineJoiner.join(separateBlocks))
+    }
+
+    @Test
+    fun `only the end of a sentence is joined across a wide gap`() {
+        val menu = block("位置情報の設定", "バックアップと復元", "利用規約の確認", pitch = 95)
+        assertEquals("位置情報の設定\nバックアップと復元\n利用規約の確認", LineJoiner.join(listOf(menu)))
+        val sentence = block("コーヒーを一杯飲ん", "だ。", pitch = 95)
+        assertEquals("コーヒーを一杯飲んだ。", LineJoiner.join(listOf(sentence)))
     }
 
     @Test
