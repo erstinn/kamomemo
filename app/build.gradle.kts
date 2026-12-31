@@ -11,11 +11,17 @@ android {
         applicationId = "io.github.erstinn.kamomemo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Phones, and x86_64 for the emulator. ONNX Runtime brings 26 and 31 MB.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    // ONNX Runtime takes 17 to 31 MB for each kind of processor, so there is one APK for each. Gradle installs
+    // the right one. Phones have the first two, the emulator on a PC has the last.
+    splits.abi {
+        isEnable = true
+        reset()
+        include("arm64-v8a", "armeabi-v7a", "x86_64")
     }
 
     buildTypes {

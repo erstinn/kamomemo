@@ -4,7 +4,8 @@ name: OCR benchmark
 on:
   push:
     branches: ["claude/**", main]
-    paths: ["core/src/commonMain/**/ocr/**", "app/src/main/assets/ocr/**", "benchmark/**", "tools/benchmark/**", ".github/workflows/benchmark.yml"]
+    paths: ["core/src/commonMain/**/ocr/**", "core/src/commonMain/**/text/**", "core/src/commonMain/**/correction/**", "app/src/main/assets/ocr/**",
+            "benchmark/*/truth.json", "benchmark/**.jpg", "benchmark/**.png", "tools/benchmark/**", ".github/workflows/benchmark.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +34,6 @@ jobs:
           pip install --quiet rapidfuzz playwright opencv-python-headless numpy
           python3 tools/benchmark/fetch_real.py
           CHROMIUM=$(which google-chrome) python3 tools/benchmark/make_pages.py dev benchmark/dev
-      - run: python3 tools/benchmark/memory_experiment.py
       - run: ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -PtestBuildType=release
       - name: Benchmark
         uses: reactivecircus/android-emulator-runner@v2
@@ -65,7 +65,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          python3 tools/benchmark/memory_experiment.py
+          python3 tools/benchmark/fetch_real.py
           brew install --quiet xcodegen
           ./gradlew :core:iosData
           (cd iosApp && xcodegen)
@@ -77,20 +77,12 @@ jobs:
         run: |
           xcrun simctl bootstatus kamo -b > /dev/null
           xcrun simctl list runtimes | grep iOS
-          mkdir -p "$RUNNER_TEMP/pictures" build/benchmark/ios
-          cp -R benchmark/test "$RUNNER_TEMP/pictures/"
-          export TEST_RUNNER_KAMOMEMO_BENCHMARK="$RUNNER_TEMP/pictures"
+          export TEST_RUNNER_KAMOMEMO_BENCHMARK="$PWD/benchmark"
           status=0
-          for round in 1 2; do
-            for way in off arena shrink default; do
-              export TEST_RUNNER_KAMOMEMO_WAY=$way
-              xcodebuild test-without-building -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo \
-                -only-testing:KamoMemoTests/OcrBenchmark/testReadsEveryPicture \
-                -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
-              grep -E "^Test Case.*(passed|failed|skipped)|error:|\*\* TEST" "$RUNNER_TEMP/test.log" | cut -c1-600
-              mv "$RUNNER_TEMP/pictures/ios-test.json" "build/benchmark/ios/$way-$round-test.json"
-            done
-          done
+          xcodebuild test-without-building -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -only-testing:KamoMemoTests/OcrBenchmark \
+            -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
+          grep -E "^Test Case.*(passed|failed|skipped)|error:|\*\* TEST" "$RUNNER_TEMP/test.log" | cut -c1-600
+          mkdir -p build/benchmark/ios && mv benchmark/*.json build/benchmark/ios/ || true
           exit $status
       - name: Scores
         if: always()
