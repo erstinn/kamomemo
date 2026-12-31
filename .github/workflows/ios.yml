@@ -64,7 +64,7 @@ jobs:
             -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
           grep -E "^Test Case.*(passed|failed)|error:|RECOGNISED|\*\* TEST" "$RUNNER_TEMP/test.log" | cut -c1-600
           if [ $status != 0 ]; then
-            echo "::group::Screens"; grep -A150 "SCREEN:" "$RUNNER_TEMP/test.log" | cut -c1-220 | head -700; echo "::endgroup::"
+            echo "::group::Screens"; grep -A150 "SCREEN:" "$RUNNER_TEMP/test.log" | grep -v "Other, 0x" | cut -c1-220 | head -700; echo "::endgroup::"
             echo "::group::SSH server"; tail -60 "$RUNNER_TEMP/sshd/log"; echo "::endgroup::"
           fi
           exit $status

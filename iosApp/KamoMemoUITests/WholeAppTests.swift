@@ -45,6 +45,23 @@ final class WholeAppTests: XCTestCase {
         found.tap()
     }
 
+    /// Scrolls down until the text is well on the screen, and the page has come to rest.
+    @discardableResult
+    private func scrollTo(_ text: String, line: UInt = #line) -> XCUIElement {
+        let found = element(text)
+        for _ in 0..<8 {
+            if found.exists, app.frame.insetBy(dx: 0, dy: 60).contains(CGPoint(x: found.frame.midX, y: found.frame.midY)) { break }
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+        }
+        return waitFor(text, line: line)
+    }
+
+    private func type(_ text: String, into field: String) {
+        waitFor(field).tap()
+        app.typeText(text)
+    }
+
     /// Apple's photos say that they cannot be tapped, although a finger can.
     private func tapAt(_ element: XCUIElement) {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -57,7 +74,7 @@ final class WholeAppTests: XCTestCase {
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
         screenshot("2-picker")
         tapAt(photo)
-        waitFor("口座振替", 60)
+        waitFor("こうざふりかえ", 60)
     }
 
     func test1ScanReadCopyAndSend() throws {
@@ -77,19 +94,13 @@ final class WholeAppTests: XCTestCase {
         tap("Settings")
         waitFor("Not set up yet").tap()
         waitFor("1. The computer")
-        // Name, host, port and user. The port is 22 already.
-        let fields = app.textFields.allElementsBoundByIndex
-        XCTAssertEqual(fields.count, 4, app.debugDescription)
-        fields[1].tap()
-        fields[1].typeText("127.0.0.1")
-        fields[2].tap()
-        fields[2].typeText("22")
-        fields[3].tap()
-        fields[3].typeText(try XCTUnwrap(environment["KAMOMEMO_USER"]) + "\n")
+        type("127.0.0.1", into: "Host or IP address")
+        // There is a 22 already.
+        type("22", into: "Port")
+        type(try XCTUnwrap(environment["KAMOMEMO_USER"]) + "\n", into: "User name")
         screenshot("5-settings")
-        app.swipeUp()
-        tap("Create key")
-        let line = waitFor("restrict,command=").label
+        scrollTo("Create key").tap()
+        let line = scrollTo("restrict,command=").label
         let folder = URL(fileURLWithPath: try XCTUnwrap(environment["KAMOMEMO_SSHD"]))
         try (line + "\n").write(to: folder.appendingPathComponent("authorized_keys"), atomically: true, encoding: .utf8)
         try "cat > \(folder.path)/received\n".write(to: folder.appendingPathComponent("clip"), atomically: true, encoding: .utf8)
@@ -98,7 +109,7 @@ final class WholeAppTests: XCTestCase {
         waitFor("Add a computer")
         tap("Back")
 
-        element("口座振替").tap()
+        // The word is still selected.
         waitFor("direct debit")
         tap("Copy to Arch")
         waitFor("Is this really Arch?")
@@ -136,10 +147,7 @@ final class WholeAppTests: XCTestCase {
         waitFor("Nothing here yet")
         tap("Back")
         tap("Settings")
-        app.swipeUp()
-        app.swipeUp()
-        app.swipeUp()
-        element("About KamoMemo").tap()
+        scrollTo("About KamoMemo").tap()
         waitFor("Electronic Dictionary Research and Development Group")
         screenshot("11-about")
     }
