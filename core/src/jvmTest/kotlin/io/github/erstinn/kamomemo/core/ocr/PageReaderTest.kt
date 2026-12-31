@@ -48,6 +48,24 @@ class PageReaderTest {
     }
 
     @Test
+    fun `a photo taken the wrong way up is read all the same`() = runTest(timeout = 3.minutes) {
+        for (name in listOf("h-notice.jpg", "novel-photo.jpg", "mixed-magazine.jpg", "large-48mp.jpg")) for (quarters in 1..3) {
+            val text = truth.getValue(name)
+            val read = reader.read(UprightSource(open(name), quarters, mirrored = false)).text
+            val wrong = mistakes(text.filterNot { it.isWhitespace() }, read.filterNot { it.isWhitespace() })
+            assertTrue(wrong <= text.length * 0.05, "$name, turned $quarters times, has $wrong mistakes:\n$read")
+        }
+    }
+
+    @Test
+    fun `the wrong direction in the settings does no harm where the page is clear`() = runTest(timeout = 1.minutes) {
+        for (name in listOf("h-notice.jpg", "novel-photo.jpg", "v-multi-notice.jpg")) {
+            val page = reader.read(open(name))
+            for (orientation in Orientation.entries) assertEquals(page.text, reader.read(open(name), orientation).text, "$name, $orientation")
+        }
+    }
+
+    @Test
     fun `pictures without text or of odd sizes are empty pages`() = runTest(timeout = 1.minutes) {
         for ((width, height) in listOf(1 to 1, 7 to 3, 1 to 900, 3000 to 5, 31 to 33, 640 to 480)) {
             for (color in listOf(0x000000, 0x7F7F7F, 0xFFFFFF)) {

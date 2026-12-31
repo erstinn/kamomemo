@@ -23,37 +23,51 @@ import kotlinx.coroutines.withContext
 class PageReader(private val finder: LineFinder, private val reader: LineReader, private val threads: CoroutineDispatcher) {
 
     /** [onProgress] gets a number from 0 to 1, on any thread. */
-    @OptIn(ExperimentalAtomicApi::class)
     suspend fun read(picture: PixelSource, orientation: Orientation = Orientation.AUTO, onProgress: (Float) -> Unit = {}): Page =
+        read(picture, orientation, onProgress, mayTurn = true)
+
+    @OptIn(ExperimentalAtomicApi::class)
+    private suspend fun read(picture: PixelSource, orientation: Orientation, onProgress: (Float) -> Unit, mayTurn: Boolean): Page =
         withContext(threads) {
             val whole = picture.overview ?: picture
             val found = joined(withoutDoubles(finder.find(whole) { ensureActive() }))
             onProgress(FINDING)
 
             val done = AtomicInt(0)
-            suspend fun readFrom(source: PixelSource, places: List<Slab>) = coroutineScope {
-                places.map { place ->
-                    async {
-                        ensureActive()
-                        val (fitted, strip) = Strip.fitted(source, place)
-                        val line = TextLine(fitted, reader.read(strip))
-                        onProgress(FINDING + (1 - FINDING) * done.incrementAndFetch() / found.size)
-                        line
-                    }
-                }.awaitAll()
+            fun readFrom(source: PixelSource, places: List<Slab>) = places.map { place ->
+                async {
+                    ensureActive()
+                    val (fitted, strip) = Strip.fitted(source, place)
+                    val line = TextLine(fitted, reader.read(strip))
+                    onProgress(min(1f, FINDING + (1 - FINDING) * done.incrementAndFetch() / found.size))
+                    line
+                }
             }
 
             // Small print in a very large picture is read from the picture itself.
             val (small, clear) = found.partition { whole !== picture && it.thickness < Strip.HEIGHT }
+
+            // The longest lines come first, because they tell whether the photo was taken the wrong way up.
+            val long = clear.ifEmpty { small }.filter { !it.isShort }.groupBy { it.isVertical }
+                .flatMap { (_, lines) -> lines.sortedByDescending { it.length / it.thickness }.take(SAMPLE) }
+            val first = readFrom(whole, long)
+            val others = readFrom(whole, clear - long.toSet())
+            val quarters = if (mayTurn) quartersToTurn(whole, first.awaitAll()) else 0
+            if (quarters > 0) {
+                others.forEach { it.cancel() }
+                return@withContext read(UprightSource(picture, quarters, mirrored = false), orientation, onProgress, mayTurn = false)
+            }
+
             val scale = picture.width.toFloat() / whole.width
-            val lines = readFrom(whole, clear) + Region.around(small.map { it.times(scale) }).flatMap { region ->
+            val fromRegions = Region.around(small.map { it.times(scale) }).flatMap { region ->
                 ensureActive()
                 val left = max(0, region.left)
                 val top = max(0, region.top)
                 val part = picture.read(left, top, min(picture.width, region.right) - left, min(picture.height, region.bottom) - top)
-                readFrom(PixelsSource(part), region.lines.map { it.moved(-left.toFloat(), -top.toFloat()) })
+                readFrom(PixelsSource(part), region.lines.map { it.moved(-left.toFloat(), -top.toFloat()) }).awaitAll()
                     .map { TextLine(it.place.moved(left.toFloat(), top.toFloat()).times(1 / scale), it.characters) }
             }
+            val lines = (if (clear.isEmpty()) emptyList() else first.awaitAll()) + others.awaitAll() + fromRegions
             PageLayout.arrange(lines.filter(::isText), orientation)
         }
 
@@ -70,6 +84,25 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
             if (isInk && i % size in 30 until 510 && i / size in 48 until 816) 0 else 0xFFFFFF
         }
         return read(PixelsSource(Pixels(size, size, colors)))
+    }
+
+    /**
+     * How often the picture has to be turned to the right by a quarter until it is upright. A line is
+     * always cut out so that it runs from left to right, so on a photo that lies on its side one kind of
+     * lines, horizontal or vertical, stands on its head, and on one that is upside down both do.
+     */
+    private suspend fun quartersToTurn(picture: PixelSource, lines: List<TextLine>): Int = coroutineScope {
+        val makesSense = lines.groupBy { it.place.isVertical }.values
+            .all { alike -> alike.sumOf { LineReader.sense(it.characters) } > alike.sumOf { (it.place.length / it.place.thickness).toDouble() } * CLEAR }
+        if (makesSense) return@coroutineScope 0
+        val sense = lines.map { async { reader.senseBothWays(Strip.cut(picture, it.place)) } }.awaitAll()
+        fun totalWith(verticalTurned: Boolean, horizontalTurned: Boolean) = lines.indices.sumOf { i ->
+            val (asIs, turned) = sense[i]
+            if (if (lines[i].place.isVertical) verticalTurned else horizontalTurned) turned else asIs
+        }
+        val ways = listOf(2 to totalWith(true, true), 1 to totalWith(true, false), 3 to totalWith(false, true))
+        val (quarters, best) = ways.maxBy { it.second }
+        if (best > totalWith(false, false) * BETTER) quarters else 0
     }
 
     /** The end of a line can be found a second time by itself. */
@@ -139,5 +172,8 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
     private companion object {
         const val FINDING = 0.2f
         const val NONSENSE = 0.5f
+        const val SAMPLE = 3
+        const val CLEAR = 0.85
+        const val BETTER = 1.05
     }
 }

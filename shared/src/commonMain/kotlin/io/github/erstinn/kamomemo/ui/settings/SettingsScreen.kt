@@ -130,8 +130,8 @@ private fun PictureSettings(orientation: Orientation, actions: SettingsActions) 
     Text(
         when (orientation) {
             Orientation.AUTO -> "KamoMemo looks at each picture and also reads pages that have both."
-            Orientation.HORIZONTAL -> "Every picture is read in rows, from left to right."
-            Orientation.VERTICAL -> "Every picture is read in columns, from right to left."
+            Orientation.HORIZONTAL -> "Where a picture leaves doubt, it is read in rows, from left to right."
+            Orientation.VERTICAL -> "Where a picture leaves doubt, it is read in columns, from right to left."
         },
         style = MaterialTheme.typography.bodySmall,
         color = Pond.SoftTeal,

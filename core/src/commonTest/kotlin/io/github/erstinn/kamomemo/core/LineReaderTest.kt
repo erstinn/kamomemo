@@ -6,6 +6,7 @@ import io.github.erstinn.kamomemo.core.ocr.Pixels
 import io.github.erstinn.kamomemo.core.ocr.Strip
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class LineReaderTest {
     private val characters = "。0〇o-今日はいい天気ですデータ1"
@@ -40,6 +41,18 @@ class LineReaderTest {
         assertEquals("今日はいい天気です0", text("今日はいい天気です0", 0.99f))
         assertEquals("今日は10", text("今日は10", 0.6f))
         assertEquals("データ-", text("データ-", 0.6f))
+    }
+
+    @Test
+    fun `a pattern that is no text does not keep it busy`() {
+        var looks = 0
+        // A network that finds no end.
+        val lost = Network { _, _ ->
+            looks++
+            listOf(FloatArray(30 * 5) { 1f }, FloatArray(30 * 5) { 0.3f }, FloatArray(30 * 32) { 0.1f })
+        }
+        LineReader(lost, characters).read(Strip(Pixels(700, 32, IntArray(700 * 32) { if (it % 7 < 3) 0 else 0xFFFFFF })))
+        assertTrue(looks <= 6, "It looked $looks times")
     }
 
     @Test

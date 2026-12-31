@@ -161,6 +161,13 @@ class PageLayoutTest {
     }
 
     @Test
+    fun `a direction that does not fit the page changes nothing`() {
+        assertEquals(novelText, read(*novel, orientation = Orientation.HORIZONTAL).text)
+        val notice = arrayOf(row("来月から電気料金のお支払いは口座振替を", 80, 100), row("ご利用いただけます。", 80, 160))
+        assertEquals("来月から電気料金のお支払いは口座振替をご利用いただけます。", read(*notice, orientation = Orientation.VERTICAL).text)
+    }
+
+    @Test
     fun `a gap that one can see on the page stays`() {
         val wide = TextLine(Slab(400f, 20f, 800f, 40f, 0f), listOf("氏" to 0.025f, "名" to 0.075f, "山" to 0.2f, "田" to 0.25f, "様" to 0.3f, "宛" to 0.35f).map { (text, at) -> ReadCharacter(text, at, 0.99f) })
         assertEquals("氏名 山田様宛", read(wide).text)

@@ -57,14 +57,17 @@ class LineReader(private val network: Network, characters: String) {
         return line.dropLast(1) + last.copy(text = "。", others = listOf(Guess(last.text, last.sureness)) + last.others)
     }
 
-    /** The network can take in about 30 characters, so a longer line is read in overlapping pieces. */
+    /**
+     * The network can take in about 30 characters, so a longer line is read in overlapping pieces. If that
+     * is not enough, it takes one closer look. With a pattern that is no text, more would never end well.
+     */
     private fun readLong(strip: Strip): List<ReadCharacter> {
         val longest = LONGEST * Strip.HEIGHT
         val overlap = OVERLAP * Strip.HEIGHT
-        if (strip.width > longest) return readIn(ceil((strip.width - overlap) / (longest - overlap)).toInt(), strip)
+        if (strip.width > longest) return readIn(ceil((strip.width - overlap) / (longest - overlap)).toInt(), strip, ::readLong)
         val seen = look(strip)
         if (strip.width < Strip.HEIGHT * 4 || !(seen.isCutOff || skipsSomething(strip, seen.characters))) return seen.characters
-        val closer = readIn(2, strip)
+        val closer = readIn(2, strip) { look(it).characters }
         return if (closer.sumOf { it.sureness.toDouble() } > seen.characters.sumOf { it.sureness.toDouble() }) closer else seen.characters
     }
 
@@ -82,7 +85,7 @@ class LineReader(private val network: Network, characters: String) {
         return false
     }
 
-    private fun readIn(pieces: Int, strip: Strip): List<ReadCharacter> {
+    private fun readIn(pieces: Int, strip: Strip, read: (Strip) -> List<ReadCharacter>): List<ReadCharacter> {
         val overlap = min(OVERLAP * Strip.HEIGHT, strip.width * 0.3f)
         val step = (strip.width - overlap) / pieces
         var line = emptyList<ReadCharacter>()
@@ -90,7 +93,7 @@ class LineReader(private val network: Network, characters: String) {
             // Never start in the middle of a character: the network would make something up.
             val left = if (i == 0) 0 else strip.gapNear((i * step).roundToInt())
             val right = if (i == pieces - 1) strip.width else strip.gapNear(((i + 1) * step + overlap).roundToInt())
-            val next = readLong(strip.part(left, right)).map { it.copy(at = (left + it.at * (right - left)) / strip.width) }
+            val next = read(strip.part(left, right)).map { it.copy(at = (left + it.at * (right - left)) / strip.width) }
             line = if (i == 0) next else joined(line, next, strip.gapNear((i * step + overlap / 2).roundToInt()).toFloat() / strip.width, Strip.HEIGHT * 0.6f / strip.width)
         }
         return line
@@ -110,6 +113,12 @@ class LineReader(private val network: Network, characters: String) {
         }
         val (i, j) = best ?: return line.filter { it.at < cut } + next.filter { it.at >= cut }
         return line.take(i + 1) + next.drop(j + 1)
+    }
+
+    /** How much sense the beginning of a line makes as it is, and how much it would turned around. */
+    fun senseBothWays(strip: Strip): Pair<Double, Double> {
+        val start = strip.part(0, min(strip.width, (LONGEST * Strip.HEIGHT).toInt()))
+        return sense(look(start).characters) to sense(look(start.turnedAround()).characters)
     }
 
     private class Look(val characters: List<ReadCharacter>, val isCutOff: Boolean)
@@ -188,6 +197,10 @@ class LineReader(private val network: Network, characters: String) {
         private const val OVERLAP = 3f
         private val RINGS = setOf("0", "o", "O", "○", "〇")
         private val MARKS = setOf("-", "‐", "–", "―", "─", "・", "'", "`", "|")
+
+        /** How many different letters were surely read. Nonsense can be sure as well, but then repeats itself. */
+        fun sense(line: List<ReadCharacter>): Double = line.filter { it.text[0].isLetterOrDigit() }.groupBy { it.text }.values
+            .sumOf { same -> same.maxOf { it.sureness }.toDouble().let { it * it } }
 
         /** The average over a line. */
         fun sureness(line: List<ReadCharacter>): Float =

@@ -49,6 +49,8 @@ class Strip(val pixels: Pixels) {
     fun part(from: Int, to: Int) =
         if (from == 0 && to == width) this else Strip(PixelsSource(pixels).read(from, 0, to - from, HEIGHT))
 
+    fun turnedAround() = Strip(Pixels(width, HEIGHT, pixels.colors.copyOf(width * HEIGHT).apply { reverse() }))
+
     private val lit by lazy { Light.on(pixels, HEIGHT / 4) }
 
     /** How much brighter the paper is at the brightest place than at the darkest one. */

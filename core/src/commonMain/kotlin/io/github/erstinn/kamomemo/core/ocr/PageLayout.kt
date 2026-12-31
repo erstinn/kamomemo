@@ -17,7 +17,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** How the text on a page runs. */
+/** How the text on a page runs, or that the page itself shall tell. */
 enum class Orientation { AUTO, HORIZONTAL, VERTICAL }
 
 /** One line of text, where it is and what it says. */
@@ -54,12 +54,16 @@ class TextLine(val place: Slab, val characters: List<ReadCharacter>) {
 
     fun without(first: Int) = TextLine(place, characters.drop(first))
 
-    /** The characters as lines of their own. */
-    fun apart() = characters.filter { it.text.isNotBlank() }.map { character ->
-        val along = (character.at - 0.5f) * place.length
-        val x = place.x + along * cos(place.angle)
-        val y = place.y + along * sin(place.angle)
-        TextLine(Slab(x, y, place.thickness, place.thickness, place.angle), listOf(character.copy(at = 0.5f)))
+    /** The characters as lines of their own, each as large as they are far apart. */
+    fun apart(): List<TextLine> {
+        val printed = characters.filter { it.text.isNotBlank() }
+        val size = place.length / printed.size
+        return printed.map { character ->
+            val along = (character.at - 0.5f) * place.length
+            val x = place.x + along * cos(place.angle)
+            val y = place.y + along * sin(place.angle)
+            TextLine(Slab(x, y, size, size, place.angle), listOf(character.copy(at = 0.5f)))
+        }
     }
 }
 
@@ -103,6 +107,11 @@ object PageLayout {
         if (found.isEmpty()) return Page("", isVertical = vertical)
 
         val placed = Paper(found).lay(found, vertical, isCertain = orientation != Orientation.AUTO)
+        // The user's choice settles doubts. If all lines clearly run the other way, it is not meant for this page,
+        // or the photo lies on its side.
+        val long = placed.filter { it.length > it.size * 2 }
+        val asChosen = long.filter { it.vertical == vertical }
+        if (orientation != Orientation.AUTO && asChosen.sumOf { it.text.length } * 10 < long.sumOf { it.text.length }) return arrange(found)
         val furigana = placed.filter { small -> placed.any { small.isFuriganaOf(it) } }.toSet()
         val lines = joinPieces(placed - furigana).let { all -> all.map { it.sizedLike(it.lineBefore(all)) } }
 

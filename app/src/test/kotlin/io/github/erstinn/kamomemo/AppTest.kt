@@ -418,7 +418,7 @@ class AppTest {
         scan()
         tapIcon("Settings")
         compose.onNodeWithText("Vertical").performScrollTo().performClick()
-        waitForText("Every picture is read in columns, from right to left.")
+        waitForText("Where a picture leaves doubt, it is read in columns, from right to left.")
         screenshot("23-settings-pictures")
         tapIcon("Back")
         scan()
