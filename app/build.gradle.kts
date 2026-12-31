@@ -37,6 +37,9 @@ android {
         }
     }
 
+    // For OcrBenchmark. The tests are a package of their own, so the app does not grow.
+    sourceSets["androidTest"].assets.directories.add(rootProject.file("benchmark").path)
+
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

@@ -4,7 +4,7 @@ name: iPhone
 on:
   push:
     branches: ["claude/**", main]
-    paths-ignore: ["**.md", "app/src/*/kotlin/**", "app/src/main/res/**", "pc/**", ".github/workflows/pc.yml"]
+    paths-ignore: ["**.md", "benchmark/**", "tools/**", ".github/workflows/benchmark.yml", "app/src/*/kotlin/**", "app/src/main/res/**", "pc/**", ".github/workflows/pc.yml"]
   workflow_dispatch:
 permissions:
   contents: read
