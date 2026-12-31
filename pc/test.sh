@@ -11,7 +11,7 @@ root=$(mktemp -d)
 pids=()
 failures=0
 
-# shellcheck disable=SC2317 # Called by the trap.
+# shellcheck disable=SC2317,SC2329 # Called by the trap.
 cleanup() {
     [ "${#pids[@]}" -eq 0 ] || kill "${pids[@]}" 2>/dev/null
     wait 2>/dev/null

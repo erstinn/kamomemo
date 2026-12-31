@@ -20,13 +20,23 @@ function Send([string]$program, [string]$arguments, [string]$text) {
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $start.RedirectStandardError = $start.RedirectStandardOutput = $true
     $process = [Diagnostics.Process]::Start($start)
-    $bytes = $utf8.GetBytes($text)
-    $process.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
-    $process.StandardInput.Close()
     $errors = $process.StandardError.ReadToEndAsync()
-    $output = $process.StandardOutput.ReadToEnd()
-    $process.WaitForExit()
-    @{ Code = $process.ExitCode; Errors = $errors.Result.Trim(); Output = $output }
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $bytes = $utf8.GetBytes($text)
+    $written = 'not all of the text was read'
+    try {
+        if ($process.StandardInput.BaseStream.WriteAsync($bytes, 0, $bytes.Length).Wait(20000)) {
+            $process.StandardInput.Close()
+            $written = 'all of the text was read'
+        }
+    } catch {
+        # The other side has seen enough and hung up.
+    }
+    if (-not $process.WaitForExit(20000)) {
+        $process.Kill()
+        return @{ Code = "none after 20 seconds, $written"; Errors = ''; Output = '' }
+    }
+    @{ Code = $process.ExitCode; Errors = $errors.Result.Trim(); Output = $output.Result }
 }
 
 # What is on the clipboard of the desktop, which this test may not be running on.
@@ -73,6 +83,13 @@ Check 'exit code' 0 $result.Code
 Check 'no errors' '' $result.Errors
 Check 'clipboard' $text (Get-DesktopClipboard)
 Check 'ignores the requested command' $false (Test-Path "$folder\was-here")
+foreach ($size in 1000, 10000, 60000, 100000, 300000) {
+    $sample = 'a' * $size
+    $direct = (Send powershell.exe "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\KamoMemo\kamomemo-clip.ps1`"" $sample)
+    Write-Host "DEBUG $size direct: $($direct.Code) $($direct.Errors) clipboard $((Get-DesktopClipboard).Length)"
+    $direct = Send ssh.exe $ssh $sample
+    Write-Host "DEBUG $size ssh: $($direct.Code) $($direct.Errors) clipboard $((Get-DesktopClipboard).Length)"
+}
 $large = 'KamoMemo ' * 100000
 Check 'large text' 0 (Send ssh.exe $ssh $large).Code
 Check 'arrives whole' $large.Length (Get-DesktopClipboard).Length
