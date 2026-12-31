@@ -21,6 +21,7 @@ import hashlib
 import io
 import math
 import re
+import unicodedata
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -249,7 +250,8 @@ def main():
     )
 
     listed = re.search(r'charset_train: "(.*)"', fetch("characters.yaml").read_text("utf-8"))[1]
-    characters = re.sub(r"\\(.)", r"\1", listed)
+    # Some kanji are there a second time in their older shape, with a code that no dictionary knows.
+    characters = "".join(unicodedata.normalize("NFC", c) for c in re.sub(r"\\(.)", r"\1", listed))
     (OUTPUT / "characters.txt").write_text(characters, "utf-8")
     for path in sorted(OUTPUT.iterdir()):
         print(f"{path.relative_to(ROOT)}: {path.stat().st_size:,} bytes")

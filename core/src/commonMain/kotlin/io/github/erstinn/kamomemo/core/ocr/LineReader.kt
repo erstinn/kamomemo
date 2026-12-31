@@ -1,5 +1,7 @@
 package io.github.erstinn.kamomemo.core.ocr
 
+import io.github.erstinn.kamomemo.core.text.isJapanese
+import io.github.erstinn.kamomemo.core.text.isKatakana
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -36,12 +38,23 @@ class LineReader(private val network: Network, characters: String) {
      * The line as it is, and if there is doubt about it, also in even light. The surer reading
      * counts. Other ways of cleaning a picture up did not help this network, or did harm.
      */
-    fun read(strip: Strip): List<ReadCharacter> {
+    fun read(strip: Strip): List<ReadCharacter> = withFullStop(readInDoubt(strip))
+
+    private fun readInDoubt(strip: Strip): List<ReadCharacter> {
         val shaded = strip.unevenness > SHADED
         val first = readLong(if (shaded) strip.evenlyLit() else strip)
         if (sureness(first) >= DOUBTFUL) return first
         val second = readLong(if (shaded) strip else strip.evenlyLit())
         return if (sureness(second) > sureness(first)) second else first
+    }
+
+    /** Where a sentence can end, the network now and then takes 。 for a ring or a dash. It is never quite sure of it. */
+    private fun withFullStop(line: List<ReadCharacter>): List<ReadCharacter> {
+        val last = line.lastOrNull() ?: return line
+        val before = line.getOrNull(line.size - 2)?.text?.last()
+        val looksLikeIt = last.text in RINGS && before.isJapanese() || last.text == "-" && before.isJapanese() && !before.isKatakana()
+        if (!looksLikeIt || last.sureness > SURE) return line
+        return line.dropLast(1) + last.copy(text = "。", others = listOf(Guess(last.text, last.sureness)) + last.others)
     }
 
     /** The network can take in about 30 characters, so a longer line is read in overlapping pieces. */
@@ -170,8 +183,10 @@ class LineReader(private val network: Network, characters: String) {
         private const val COLUMNS = 32
         private const val SHADED = 1.5f
         private const val DOUBTFUL = 0.9f
+        private const val SURE = 0.95f
         private const val LONGEST = 24f
         private const val OVERLAP = 3f
+        private val RINGS = setOf("0", "o", "O", "○", "〇")
         private val MARKS = setOf("-", "‐", "–", "―", "─", "・", "'", "`", "|")
 
         /** The average over a line. */
