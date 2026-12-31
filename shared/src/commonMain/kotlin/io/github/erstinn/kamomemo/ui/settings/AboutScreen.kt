@@ -112,7 +112,8 @@ private fun Licence(name: String, holder: String, vararg files: String) {
     Column {
         Text(name, style = MaterialTheme.typography.titleSmall)
         Text(holder, style = MaterialTheme.typography.bodySmall, color = Pond.SoftTeal)
-        TextButton({ open = !open }) {
+        // What is in the public domain has no licence.
+        if (files.isNotEmpty()) TextButton({ open = !open }) {
             Text(if (open) "Hide licence" else "Read licence", color = Pond.DeepTeal, style = MaterialTheme.typography.labelMedium)
         }
         if (open) {
