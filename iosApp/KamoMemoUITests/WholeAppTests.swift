@@ -170,8 +170,12 @@ final class WholeAppTests: XCTestCase {
             XCTFail("KamoMemo is not in the share sheet")
         }
         screenshot("12-share")
-        entry.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20))
+        // While the sheet is still loading, it ignores taps.
+        for _ in 1...4 where app.state != .runningForeground {
+            if entry.isHittable { entry.tap() }
+            _ = app.wait(for: .runningForeground, timeout: 15)
+        }
+        XCTAssertEqual(app.state, .runningForeground)
         waitFor("口座振替", 60)
         screenshot("13-shared")
     }
