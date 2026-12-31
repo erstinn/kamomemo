@@ -66,7 +66,7 @@ private final class OnnxNetwork: SwiftNetwork {
         }
     }
 
-    func run(input: Data, shape: [KotlinLong]) -> [Data]? {
+    func compute(input: Data, shape: [KotlinLong]) -> [Data]? {
         report {
             try input.withUnsafeBytes { bytes in
                 let size = shape.map { $0.int64Value }

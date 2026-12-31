@@ -14,7 +14,7 @@ import platform.Foundation.create
 import platform.Foundation.dataWithContentsOfURL
 import platform.posix.memcpy
 
-/** Written in Swift, because ONNX Runtime comes as a Swift package: iosApp/KamoMemo/OnnxNetworks.swift. */
+/** Written in Swift, which can call ONNX Runtime directly: iosApp/KamoMemo/OnnxNetworks.swift. */
 interface SwiftNetworks {
     /** Loads a network from a file. Null when that fails. */
     fun load(path: String, threads: Int): SwiftNetwork?
@@ -22,7 +22,7 @@ interface SwiftNetworks {
 
 interface SwiftNetwork {
     /** Numbers go in and come out as 32-bit floats. Null when it fails. May be called from several threads. */
-    fun run(input: NSData, shape: List<Long>): List<NSData>?
+    fun compute(input: NSData, shape: List<Long>): List<NSData>?
 }
 
 fun JapaneseTextReader(swift: SwiftNetworks) =
@@ -36,7 +36,7 @@ private class BundledNetworks(private val swift: SwiftNetworks) : OcrFiles {
     override fun network(name: String, threads: Int): Network {
         val network = checkNotNull(swift.load(checkNotNull(file(name).path), threads)) { "$name could not be loaded" }
         return Network { input, shape ->
-            checkNotNull(network.run(input.toNSData(), shape.map { it.toLong() })) { "Text recognition failed" }.map { it.toFloatArray() }
+            checkNotNull(network.compute(input.toNSData(), shape.map { it.toLong() })) { "Text recognition failed" }.map { it.toFloatArray() }
         }
     }
 }
