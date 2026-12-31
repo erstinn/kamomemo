@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the tests that need a phone and then the benchmark, on the connected phone or emulator. Both the debug and
-# the release build have to be there. The results end up in build/benchmark/android.
+# Runs the tests that need a phone and then the benchmark, on the connected phone or emulator. The release build
+# has to be there, because Android runs a debug build at half the speed. The results end up in build/benchmark/android.
 set -eu
 cd "$(dirname "$0")/../.."
 app=io.github.erstinn.kamomemo
@@ -8,18 +8,13 @@ runner=$app.test/androidx.test.runner.AndroidJUnitRunner
 results=build/benchmark/android
 rm -rf $results && mkdir -p $results
 
-use() {
-  adb install -r -t "app/build/outputs/apk/$1/app-$1.apk"
-  adb install -r -t "app/build/outputs/apk/androidTest/$1/app-$1-androidTest.apk"
-}
-
 run() {
   adb shell am instrument -w "$@" $runner | tee build/device-tests.log
   # It always ends well, even when tests failed.
   grep -q "^OK (" build/device-tests.log
 }
 
-# Reads the pictures and gives the results a name. Android compiles a release build better than a debug build.
+# Reads the pictures and gives the results a name.
 read_pictures() {
   name=$1
   shift
@@ -30,15 +25,13 @@ read_pictures() {
   rm -r build/benchmark/pulled
 }
 
-use debug
+adb install -r -t app/build/outputs/apk/release/app-release.apk
+adb install -r -t app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
 run -e class $app.DeviceTest
-read_pictures debug-1- -e sets test -e class $app.OcrBenchmark#readsEveryPicture
-use release
-run -e class $app.DeviceTest
+for round in 1 2; do
+  for way in off arena shrink default; do
+    read_pictures "$way-$round-" -e sets test -e way $way -e class $app.OcrBenchmark#readsEveryPicture
+  done
+done
 read_pictures "" -e class $app.OcrBenchmark
-use debug
-read_pictures debug-2- -e sets test -e class $app.OcrBenchmark#readsEveryPicture
-use release
-adb shell cmd package compile -m speed -f $app
-read_pictures compiled- -e sets test -e class $app.OcrBenchmark#readsEveryPicture
 ls -l $results
