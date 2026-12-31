@@ -48,7 +48,7 @@ final class SshConnection: NSObject, SwiftSsh {
                     )
                     let ssh = NIOSSHHandler(role: .client(configuration), allocator: channel.allocator, inboundChildChannelInitializer: nil)
                     let sync = channel.pipeline.syncOperations
-                    try sync.addHandler(WaitingHandler(attempt: attempt))
+                    try sync.addHandler(ConnectingHandler(timeout: self.connectTimeout, attempt: attempt))
                     try sync.addHandler(ssh)
                     try sync.addHandler(ClosingHandler(attempt: attempt))
                     self.openCommand(on: ssh, loop: loop, text: text, attempt: attempt)
@@ -133,11 +133,21 @@ private final class Attempt {
 }
 
 /// Hears why a connection is not there yet. iOS would go on trying.
-private final class WaitingHandler: ChannelInboundHandler {
+private final class ConnectingHandler: ChannelInboundHandler {
     typealias InboundIn = Any
+    private let timeout: TimeAmount
     private let attempt: Attempt
 
-    init(attempt: Attempt) { self.attempt = attempt }
+    init(timeout: TimeAmount, attempt: Attempt) {
+        self.timeout = timeout
+        self.attempt = attempt
+    }
+
+    func channelActive(context: ChannelHandlerContext) {
+        // The server is there. Now it has as long again for the login.
+        attempt.limit(timeout)
+        context.fireChannelActive()
+    }
 
     func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
         if let waiting = event as? NIOTSNetworkEvents.WaitingForConnectivity {
