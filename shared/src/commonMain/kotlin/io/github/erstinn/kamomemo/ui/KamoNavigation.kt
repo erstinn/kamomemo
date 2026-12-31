@@ -97,9 +97,10 @@ fun KamoNavigation(services: Services, scan: ScanViewModel, shares: StateFlow<In
             if (state.scanId != null) {
                 EditScreen(
                     text = state.text,
+                    found = state.corrections,
                     image = image,
-                    onDone = {
-                        scan.setText(it)
+                    onDone = { text, corrections ->
+                        scan.setText(text, corrections)
                         navigation.popBackStack()
                     },
                     onCancel = { navigation.popBackStack() },

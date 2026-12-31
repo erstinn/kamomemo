@@ -1,5 +1,7 @@
 package io.github.erstinn.kamomemo.data
 
+import io.github.erstinn.kamomemo.core.correction.Correction
+import io.github.erstinn.kamomemo.core.correction.asText
 import io.github.erstinn.kamomemo.core.text.toHiragana
 import io.github.erstinn.kamomemo.core.vocab.VocabWord
 import kotlin.time.Clock
@@ -11,14 +13,15 @@ class ScanRepository(private val database: KamoDatabase) {
     private val scans = database.scans()
     private val known = database.knownWords()
 
-    suspend fun save(text: String, jpeg: ByteArray): Long =
-        scans.insert(Scan(text = text, createdAt = now()), jpeg)
+    suspend fun save(text: String, jpeg: ByteArray, corrections: List<Correction> = emptyList()): Long =
+        scans.insert(Scan(text = text, createdAt = now(), corrections = corrections.asText()), jpeg)
 
     fun observe(id: Long): Flow<Scan?> = scans.observe(id)
 
     suspend fun image(id: Long): ByteArray? = scans.image(id)
 
-    suspend fun setText(id: Long, text: String) = scans.setText(id, text)
+    suspend fun setText(id: Long, text: String, corrections: List<Correction> = emptyList()) =
+        scans.setText(id, text, corrections.asText())
 
     suspend fun setSplits(id: Long, splits: Set<String>) = scans.setSplits(id, splits.joinToString("\n"))
 

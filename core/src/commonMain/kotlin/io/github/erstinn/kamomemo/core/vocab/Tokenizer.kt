@@ -27,13 +27,38 @@ class Tokenizer(files: TokenizerFiles) {
     private val unknown = UnknownWords(files.read("unknownDictionary.bin"))
     private val connections = ConnectionCosts(files.read("connectionCosts.bin"))
 
-    fun tokenize(text: String): List<Token> = buildList {
+    fun tokenize(text: String): List<Token> = stretches(text).flatMap { stretch ->
+        val path = ArrayDeque<Node>()
+        var node = cheapestPath(stretch).first
+        while (node.table != null) {
+            path.addFirst(node)
+            node = checkNotNull(node.previous)
+        }
+        path.map { found ->
+            val table = checkNotNull(found.table)
+            Token(stretch.substring(found.start, found.end)) { table.feature(found.wordId, it) }
+        }
+    }
+
+    /**
+     * How unusual a text is. When one of two texts costs 700 less than the other, it is roughly
+     * two or three times as likely that somebody wrote it.
+     */
+    fun cost(text: String): Int = stretches(text).sumOf { cheapestPath(it).second }
+
+    /** Whether [text] is a word in its list, in this very form. */
+    fun isWord(text: String): Boolean {
+        trie.forEachWord(text, 0) { end, _ -> if (end == text.length) return true }
+        return false
+    }
+
+    /** Each stretch up to a 。 or 、 is worked out by itself. */
+    private fun stretches(text: String): List<String> = buildList {
         var start = 0
         while (start < text.length) {
-            // Each stretch up to a 。 or 、 is worked out by itself.
             val stop = text.indexOfAny(charArrayOf('。', '、'), start)
             val end = if (stop < 0) text.length else stop + 1
-            cheapestPath(text.substring(start, end), this)
+            add(text.substring(start, end))
             start = end
         }
     }
@@ -41,7 +66,8 @@ class Tokenizer(files: TokenizerFiles) {
     /** A candidate word. [cost] is that of the cheapest way to get to its end. */
     private class Node(val start: Int, val end: Int, val table: WordTable?, val wordId: Int, val rightId: Int, val cost: Int, val previous: Node?)
 
-    private fun cheapestPath(text: String, result: MutableList<Token>) {
+    /** The last word of the cheapest path, and what all of it costs. */
+    private fun cheapestPath(text: String): Pair<Node, Int> {
         val endingAt = arrayOfNulls<MutableList<Node>>(text.length + 1)
         endingAt[0] = mutableListOf(Node(0, 0, null, 0, rightId = 0, cost = 0, previous = null))
 
@@ -86,15 +112,6 @@ class Tokenizer(files: TokenizerFiles) {
             }
         }
 
-        val path = ArrayDeque<Node>()
-        var node = previousOf(text.length, leftId = 0).first
-        while (node.table != null) {
-            path.addFirst(node)
-            node = checkNotNull(node.previous)
-        }
-        path.mapTo(result) { found ->
-            val table = checkNotNull(found.table)
-            Token(text.substring(found.start, found.end)) { table.feature(found.wordId, it) }
-        }
+        return previousOf(text.length, leftId = 0)
     }
 }

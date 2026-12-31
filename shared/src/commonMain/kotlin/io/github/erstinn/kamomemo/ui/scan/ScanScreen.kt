@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -124,6 +125,7 @@ fun ScanScreen(state: ScanState, actions: ScanActions, snackbars: SnackbarHostSt
             }
             open -> Column(Modifier.padding(padding)) {
                 ModeRow(state.mode, actions)
+                if (state.corrections.isNotEmpty()) CorrectionRow(state, actions)
                 when (state.mode) {
                     Mode.VOCAB -> Words(state, actions)
                     Mode.SENTENCE -> Sentences(state, actions)
@@ -213,6 +215,31 @@ private fun ModeTab(label: String, selected: Boolean, modifier: Modifier, onClic
     }
 }
 
+/** Says that the text is not quite what was read, and leads to where one can look at that. */
+@Composable
+private fun CorrectionRow(state: ScanState, actions: ScanActions) {
+    val made = state.corrections.count { it.isMadeIn(state.text) }
+    val doubtful = state.corrections.size - made
+    fun characters(count: Int) = if (count == 1) "1 character" else "$count characters"
+    val text = when {
+        doubtful == 0 -> characters(made) + " corrected"
+        made == 0 -> characters(doubtful) + " may be wrong"
+        else -> characters(made) + " corrected, $doubtful more may be wrong"
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Review", role = Role.Button, onClick = actions.edit)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Pond.SoftTeal)
+        Text("Review", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Words(state: ScanState, actions: ScanActions) {
@@ -291,7 +318,7 @@ private fun Sentences(state: ScanState, actions: ScanActions) {
 
 /** Something to select: white with a faint outline, or yellow with a bold one like the duck. */
 @Composable
-private fun Tile(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Tile(selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         selected = selected,
         onClick = onClick,

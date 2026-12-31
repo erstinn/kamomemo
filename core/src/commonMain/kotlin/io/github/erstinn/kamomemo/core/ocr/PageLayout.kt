@@ -72,7 +72,25 @@ class Page(
     /** Readings printed next to kanji. They are not part of the text. */
     val furigana: List<TextLine> = emptyList(),
     val isVertical: Boolean = false,
-)
+) {
+    /** What was read at each place of [text]. Null for a line break, and where the text is all there is. */
+    val characters: List<ReadCharacter?> by lazy {
+        val read = lines.flatMap { it.characters }.filter { it.text.isNotBlank() }
+        val out = arrayOfNulls<ReadCharacter>(text.length)
+        var next = 0
+        for (i in text.indices) {
+            if (text[i].isWhitespace()) continue
+            // Between the two, signs were widened, and rows of dots and some hyphens taken out.
+            val found = (next until min(read.size, next + 4)).firstOrNull { isSame(read[it].text[0], text[i]) } ?: continue
+            out[i] = read[found]
+            next = found + 1
+            if (text[i] == '…') while (next < read.size && read[next].text == ".") next++
+        }
+        out.asList()
+    }
+
+    private fun isSame(read: Char, char: Char) = read == char || read + ('！' - '!') == char || read == '.' && char == '…'
+}
 
 /** Finds out which lines belong together and which comes first. */
 object PageLayout {

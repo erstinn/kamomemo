@@ -5,6 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.erstinn.kamomemo.Services
+import io.github.erstinn.kamomemo.core.correction.Correction
+import io.github.erstinn.kamomemo.core.correction.Corrector
+import io.github.erstinn.kamomemo.core.correction.movedWith
+import io.github.erstinn.kamomemo.core.ocr.Page
 import io.github.erstinn.kamomemo.core.text.SentenceSplitter
 import io.github.erstinn.kamomemo.core.vocab.VocabFilter
 import io.github.erstinn.kamomemo.core.vocab.VocabWord
@@ -48,6 +52,8 @@ sealed interface Selection {
 data class ScanState(
     val scanId: Long? = null,
     val text: String = "",
+    /** The characters that were probably misread. Most have been changed in [text] already. */
+    val corrections: List<Correction> = emptyList(),
     val mode: Mode = Mode.VOCAB,
     val sentences: List<String> = emptyList(),
     /** Null while the words are still being looked up. */
@@ -153,6 +159,7 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
         ScanState(
             scanId = analysis.scan?.id,
             text = analysis.scan?.text.orEmpty(),
+            corrections = analysis.scan?.correctionList.orEmpty(),
             mode = interaction.mode,
             sentences = analysis.sentences,
             words = words,
@@ -193,14 +200,15 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
             try {
                 val picture = withContext(Dispatchers.IO) { source.load() }
                 val orientation = services.settings.settings.first().orientation
-                val text = services.reader.read(picture, orientation, ::advance).text
-                if (text.isBlank()) {
+                val page = services.reader.read(picture, orientation, ::advance)
+                if (page.text.isBlank()) {
                     show("No Japanese text found. Try a closer or sharper picture.", Message.Kind.ERROR)
                 } else {
                     val (thumbnail, display) = withContext(Dispatchers.Default) {
                         picture.thumbnail() to picture.forDisplay()
                     }
-                    val id = services.scans.save(text, thumbnail)
+                    val corrected = corrected(page)
+                    val id = services.scans.save(corrected.text, thumbnail, corrected.corrections)
                     open(id, display)
                 }
             } catch (e: CancellationException) {
@@ -212,6 +220,15 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
                 source.discard()
             }
         }
+    }
+
+    private suspend fun corrected(page: Page): Corrector.Result = try {
+        services.vocabulary.correct(page)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Without a dictionary the text stays as it was read. Looking up the words will say what is wrong.
+        Corrector.Result(page.text, emptyList())
     }
 
     /** Several lines are read at once, so the news of them can come out of order. */
@@ -259,10 +276,13 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
         selection.value = if (selection.value == chosen) null else chosen
     }
 
-    fun setText(text: String) {
+    /** Whoever has edited the text has seen the [corrections], so only those made are still of interest. */
+    fun setText(text: String, corrections: List<Correction>) {
         val id = scanId.value ?: return
         selection.value = null
-        viewModelScope.launch { services.scans.setText(id, text.trim()) }
+        val begun = text.trimStart()
+        val moved = corrections.filter { it.isMadeIn(text) }.movedWith(text, begun).movedWith(begun, begun.trimEnd())
+        viewModelScope.launch { services.scans.setText(id, begun.trimEnd(), moved) }
     }
 
     fun split(word: VocabWord) = changeSplits { it + word.form }

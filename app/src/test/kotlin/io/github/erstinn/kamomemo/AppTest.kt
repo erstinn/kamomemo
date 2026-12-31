@@ -207,6 +207,36 @@ class AppTest {
     }
 
     @Test
+    fun `a misread character is corrected, and that can be undone`() {
+        // With the katakana タ and ロ.
+        scan("タ方に家に帰る。\n入ロで待つ。")
+        assertEquals("夕方に家に帰る。\n入口で待つ。", viewModel.state.value.text)
+        waitForText("2 characters corrected")
+        waitFor(hasText("夕方"))
+        screenshot("20-corrected")
+
+        tap("Review")
+        waitForText("タ was read")
+        screenshot("21-review")
+        tap("ロ was read")
+        waitForText("or is it 口?")
+        tap("Done")
+        waitUntil { viewModel.state.value.text == "夕方に家に帰る。\n入ロで待つ。" }
+        // What the user has decided is not brought up again.
+        waitForText("1 character corrected")
+
+        tap("Review")
+        waitForText("タ was read")
+        // It stays with its character when the text before it changes.
+        compose.onNode(hasSetTextAction()).performTextReplacement(" 今日の夕方に家に帰る。\n入ロで待つ。")
+        compose.onNode(hasSetTextAction()).performTextReplacement(" 今日の夕方に家に帰る。\n入ロで待つ。 ")
+        tap("タ was read")
+        tap("Done")
+        waitUntil { viewModel.state.value.text == "今日のタ方に家に帰る。\n入ロで待つ。" }
+        waitUntil { compose.onAllNodesWithText("Review").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
     fun `copy to Arch asks about a new PC before sending`() {
         val key = HostKey("ssh-ed25519", "AAAAC3NzaC1lZDI1NTE5AAAAIKamoTestKeyKamoTestKeyKamoTestKeyKamoTestKe")
         test.answer = { pinned -> if (pinned == null) SendResult.ConfirmHostKey(key) else SendResult.Sent }

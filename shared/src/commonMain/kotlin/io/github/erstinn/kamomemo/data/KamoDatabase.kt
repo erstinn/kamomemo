@@ -1,5 +1,7 @@
 package io.github.erstinn.kamomemo.data
 
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.ConstructedBy
 import androidx.room.Dao
 import androidx.room.Database
@@ -15,6 +17,8 @@ import androidx.room.Relation
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.room.Transaction
+import io.github.erstinn.kamomemo.core.correction.Correction
+import io.github.erstinn.kamomemo.core.correction.correctionsIn
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "scan")
@@ -25,8 +29,11 @@ data class Scan(
     val createdAt: Long,
     /** The compounds the user split in this scan, one per line. */
     val splits: String = "",
+    /** The characters that were probably misread, whether they have been changed in [text] or not. */
+    @ColumnInfo(defaultValue = "") val corrections: String = "",
 ) {
     val splitSet: Set<String> get() = splits.split('\n').filterTo(mutableSetOf()) { it.isNotEmpty() }
+    val correctionList: List<Correction> get() = correctionsIn(corrections)
 }
 
 /** In a table of its own so that listing scans does not load the pictures. */
@@ -88,8 +95,8 @@ interface ScanDao {
     @Query("SELECT jpeg FROM scan_image WHERE scanId = :id")
     suspend fun image(id: Long): ByteArray?
 
-    @Query("UPDATE scan SET text = :text WHERE id = :id")
-    suspend fun setText(id: Long, text: String)
+    @Query("UPDATE scan SET text = :text, corrections = :corrections WHERE id = :id")
+    suspend fun setText(id: Long, text: String, corrections: String)
 
     @Query("UPDATE scan SET splits = :splits WHERE id = :id")
     suspend fun setSplits(id: Long, splits: String)
@@ -154,7 +161,8 @@ interface KnownWordDao {
 
 @Database(
     entities = [Scan::class, ScanImage::class, ScanWord::class, CopiedWord::class, KnownWord::class],
-    version = 1,
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @ConstructedBy(KamoDatabaseConstructor::class)
 abstract class KamoDatabase : RoomDatabase() {

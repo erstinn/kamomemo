@@ -47,6 +47,7 @@ android {
                 it.maxHeapSize = "2g"
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("kamomemo.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.path)
+                it.systemProperty("kamomemo.schemas", rootProject.file("shared/schemas/io.github.erstinn.kamomemo.data.KamoDatabase").path)
                 it.testLogging { events("failed", "skipped") }
             }
         }
