@@ -7,7 +7,7 @@ import io.github.erstinn.kamomemo.data.ScanRepository
 import io.github.erstinn.kamomemo.data.SettingsStore
 import io.github.erstinn.kamomemo.data.Vocabulary
 import io.github.erstinn.kamomemo.data.openDatabase
-import io.github.erstinn.kamomemo.ocr.MlKitTextReader
+import io.github.erstinn.kamomemo.ocr.JapaneseTextReader
 import io.github.erstinn.kamomemo.pc.PcClipboard
 
 class KamoApp : Application() {
@@ -17,7 +17,7 @@ class KamoApp : Application() {
             scans = ScanRepository(openDatabase(this)),
             settings = settings,
             vocabulary = Vocabulary(this),
-            reader = MlKitTextReader(),
+            reader = JapaneseTextReader(this),
             pc = PcClipboard(settings, KeystoreSecretBox(), JschClient()),
             version = BuildConfig.VERSION_NAME,
         )

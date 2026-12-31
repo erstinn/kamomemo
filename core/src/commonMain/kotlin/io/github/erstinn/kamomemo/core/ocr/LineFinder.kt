@@ -102,12 +102,7 @@ internal class LineMap(private val width: Int, private val height: Int) {
 
     /** Turns each bright patch into a line. Uses up the map. */
     fun lines(): List<Slab> {
-        val patches = ArrayList<Patch>()
-        val stack = IntArray(width * height)
-        for (start in values.indices) {
-            if (at(start) <= BRIGHT) continue
-            patch(start, stack)?.let(patches::add)
-        }
+        val patches = values.indices.mapNotNull { start -> if (at(start) > BRIGHT) patch(start) else null }
         // A single character can fit best into a box that is turned by 45°. The longer lines know better.
         val long = patches.filter { it.isSure }.map { it.box }.filter { it.length > it.thickness * 3 }
         val usual = long.sortedBy { it.angle.tilt() }.let { sorted ->
@@ -145,7 +140,10 @@ internal class LineMap(private val width: Int, private val height: Int) {
 
     private class Patch(val hull: Hull, val box: Slab, val isSure: Boolean)
 
-    private fun patch(start: Int, stack: IntArray): Patch? {
+    /** The pixels of the patch at hand. It grows when a patch is larger than any before. */
+    private var stack = IntArray(1 shl 14)
+
+    private fun patch(start: Int): Patch? {
         // Collects the patch at the front of the stack while working through it.
         var size = 1
         var next = 0
@@ -165,6 +163,7 @@ internal class LineMap(private val width: Int, private val height: Int) {
                     if (at(j) <= BRIGHT) continue
                     sum += at(j)
                     values[j] = 0
+                    if (size == stack.size) stack = stack.copyOf(size * 2)
                     stack[size++] = j
                 }
             }

@@ -1,5 +1,6 @@
-package io.github.erstinn.kamomemo.ocr
+package io.github.erstinn.kamomemo
 
+import android.graphics.Bitmap
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -15,13 +16,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
-/** ML Kit with the Japanese model that is bundled in the app, so it works offline. */
-class MlKitTextReader : TextReader {
+/** What the app used up to version 1.1, to compare with. */
+class MlKitTextReader {
     private val recognizer by lazy { TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()) }
 
-    override suspend fun read(picture: Picture): String {
+    suspend fun read(picture: Bitmap): String {
         val result = suspendCancellableCoroutine { continuation ->
-            recognizer.process(InputImage.fromBitmap(picture.bitmap, 0))
+            recognizer.process(InputImage.fromBitmap(picture, 0))
                 .addOnSuccessListener { continuation.resume(it) }
                 .addOnFailureListener { continuation.resumeWithException(it) }
         }

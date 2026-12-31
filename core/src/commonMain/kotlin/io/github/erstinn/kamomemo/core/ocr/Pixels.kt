@@ -1,8 +1,8 @@
 package io.github.erstinn.kamomemo.core.ocr
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** A picture in memory, row by row, as 0xRRGGBB. The highest byte means nothing. */
 class Pixels(val width: Int, val height: Int, val colors: IntArray) {
@@ -18,6 +18,64 @@ interface PixelSource {
 
     /** The part of the picture with its corner at [left], [top]. It must lie within the picture. */
     fun read(left: Int, top: Int, width: Int, height: Int): Pixels
+
+    /**
+     * For a picture too large to be held in memory: all of it, but smaller. [read] then has to
+     * unpack the picture from its file each time, which takes a while.
+     */
+    val overview: PixelSource? get() = null
+}
+
+/**
+ * Cameras store photos the way the sensor lies in the phone, with a note on how to turn them.
+ * This reads such a [stored] picture as if it were upright: mirrored first if need be, and then
+ * turned to the right by [quarters] quarter turns.
+ */
+class UprightSource(private val stored: PixelSource, private val quarters: Int, private val mirrored: Boolean) : PixelSource {
+    private val lies = quarters % 2 == 1
+    override val width get() = if (lies) stored.height else stored.width
+    override val height get() = if (lies) stored.width else stored.height
+    override val overview get() = stored.overview?.let { UprightSource(it, quarters, mirrored) }
+
+    override fun read(left: Int, top: Int, width: Int, height: Int): Pixels {
+        if (quarters == 0 && !mirrored) return stored.read(left, top, width, height)
+        val (x0, y0) = placeOf(left, top)
+        val (x1, y1) = placeOf(left + width - 1, top + height - 1)
+        val fromX = min(x0, x1)
+        val fromY = min(y0, y1)
+        val part = stored.read(fromX, fromY, abs(x1 - x0) + 1, abs(y1 - y0) + 1)
+        val out = IntArray(width * height)
+        // How far one step to the right and one step down are among the stored pixels.
+        val (rightX, rightY) = stepOf(1, 0)
+        val (downX, downY) = stepOf(0, 1)
+        val start = (y0 - fromY) * part.width + x0 - fromX
+        val right = rightY * part.width + rightX
+        val down = downY * part.width + downX
+        for (y in 0 until height) {
+            var i = start + y * down
+            for (x in 0 until width) {
+                out[y * width + x] = part.colors[i]
+                i += right
+            }
+        }
+        return Pixels(width, height, out)
+    }
+
+    private fun placeOf(x: Int, y: Int): Pair<Int, Int> {
+        val (sx, sy) = when (quarters) {
+            0 -> x to y
+            1 -> y to stored.height - 1 - x
+            2 -> stored.width - 1 - x to stored.height - 1 - y
+            else -> stored.width - 1 - y to x
+        }
+        return (if (mirrored) stored.width - 1 - sx else sx) to sy
+    }
+
+    private fun stepOf(x: Int, y: Int): Pair<Int, Int> {
+        val (ax, ay) = placeOf(0, 0)
+        val (bx, by) = placeOf(x, y)
+        return bx - ax to by - ay
+    }
 }
 
 /** The whole picture in another size. Each new pixel is the average of the ones it stands for. */
@@ -154,12 +212,6 @@ class PixelsSource(private val pixels: Pixels) : PixelSource {
         }
         return Pixels(width, height, out)
     }
-}
-
-/** The size in which the longer side is at most [longest]. A picture is never made larger. */
-internal fun sizeWithin(width: Int, height: Int, longest: Int): Pair<Int, Int> {
-    val scale = min(1.0, longest.toDouble() / max(width, height))
-    return max(1, (width * scale).roundToInt()) to max(1, (height * scale).roundToInt())
 }
 
 private const val STRIP = 64

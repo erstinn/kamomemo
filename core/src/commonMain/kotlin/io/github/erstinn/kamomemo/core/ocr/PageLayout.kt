@@ -68,10 +68,10 @@ class Page(
     /** One paragraph per line. */
     val text: String,
     /** The lines behind [text], in the same order. */
-    val lines: List<TextLine>,
+    val lines: List<TextLine> = emptyList(),
     /** Readings printed next to kanji. They are not part of the text. */
-    val furigana: List<TextLine>,
-    val isVertical: Boolean,
+    val furigana: List<TextLine> = emptyList(),
+    val isVertical: Boolean = false,
 )
 
 /** Finds out which lines belong together and which comes first. */
@@ -82,7 +82,7 @@ object PageLayout {
             Orientation.AUTO -> found.isMostlyVertical()
             else -> orientation == Orientation.VERTICAL
         }
-        if (found.isEmpty()) return Page("", emptyList(), emptyList(), vertical)
+        if (found.isEmpty()) return Page("", isVertical = vertical)
 
         val placed = Paper(found).lay(found, vertical, isCertain = orientation != Orientation.AUTO)
         val furigana = placed.filter { small -> placed.any { small.isFuriganaOf(it) } }.toSet()

@@ -6,9 +6,10 @@ import io.github.erstinn.kamomemo.data.IosStorage
 import io.github.erstinn.kamomemo.data.KeychainSecretBox
 import io.github.erstinn.kamomemo.data.ScanRepository
 import io.github.erstinn.kamomemo.data.Vocabulary
+import io.github.erstinn.kamomemo.ocr.JapaneseTextReader
 import io.github.erstinn.kamomemo.ocr.Picture
 import io.github.erstinn.kamomemo.ocr.PictureSource
-import io.github.erstinn.kamomemo.ocr.VisionTextReader
+import io.github.erstinn.kamomemo.ocr.SwiftNetworks
 import io.github.erstinn.kamomemo.pc.IosSshClient
 import io.github.erstinn.kamomemo.pc.PcClipboard
 import io.github.erstinn.kamomemo.pc.SwiftSsh
@@ -26,7 +27,7 @@ import platform.UIKit.UIViewController
 
 /** The app as the Swift code sees it. Make one, and keep it. */
 @OptIn(ExperimentalForeignApi::class)
-class KamoMemo(ssh: SwiftSsh) {
+class KamoMemo(ssh: SwiftSsh, networks: SwiftNetworks) {
     private val services = run {
         val storage = IosStorage()
         val settings = storage.openSettings()
@@ -35,7 +36,7 @@ class KamoMemo(ssh: SwiftSsh) {
             scans = ScanRepository(storage.openDatabase()),
             settings = settings,
             vocabulary = Vocabulary(data),
-            reader = VisionTextReader(),
+            reader = JapaneseTextReader(networks),
             pc = PcClipboard(settings, KeychainSecretBox(), IosSshClient(ssh)),
             version = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as String,
         )

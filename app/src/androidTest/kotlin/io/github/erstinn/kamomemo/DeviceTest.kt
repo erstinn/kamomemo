@@ -14,7 +14,7 @@ import io.github.erstinn.kamomemo.core.ssh.SshTarget
 import io.github.erstinn.kamomemo.core.text.SentenceSplitter
 import io.github.erstinn.kamomemo.data.KeystoreSecretBox
 import io.github.erstinn.kamomemo.data.Vocabulary
-import io.github.erstinn.kamomemo.ocr.MlKitTextReader
+import io.github.erstinn.kamomemo.ocr.JapaneseTextReader
 import io.github.erstinn.kamomemo.ocr.Picture
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -25,7 +25,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** The parts that only exist on Android: ML Kit, the Keystore, and SSH without desktop Java. */
+/** The parts that only exist on Android: its pictures and networks, the Keystore, and SSH without desktop Java. */
 @RunWith(AndroidJUnit4::class)
 class DeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -51,22 +51,24 @@ class DeviceTest {
         "でお越しください。",
     )
 
+    private suspend fun read(picture: Bitmap) = JapaneseTextReader(context).read(Picture(picture)).text
+
     @Test
     fun readsWrappedJapaneseText() = runBlocking {
-        val text = MlKitTextReader().read(Picture(page(*notice)))
+        val text = read(page(*notice))
         assertEquals(listOf("来月から電気料金のお支払いは口座振替をご利用いただけます。", "お申し込みは窓口までお越しください。"), SentenceSplitter.split(text))
     }
 
     @Test
     fun readsTiltedText() = runBlocking {
-        val text = MlKitTextReader().read(Picture(page(*notice, tilt = 3f)))
+        val text = read(page(*notice, tilt = 3f))
         assertFalse(text, '\n' in text)
         assertTrue(text, "口座振替をご利用" in text)
     }
 
     @Test
     fun picturesWithoutTextGiveNothing() = runBlocking {
-        assertEquals("", MlKitTextReader().read(Picture(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888))))
+        assertEquals("", read(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)))
     }
 
     @Test

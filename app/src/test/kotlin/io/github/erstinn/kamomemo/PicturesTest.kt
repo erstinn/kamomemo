@@ -34,15 +34,15 @@ class PicturesTest {
 
     @Test
     fun `turns photos the right way up`() {
-        val bitmap = Pictures.load(context.contentResolver, picture(400, 200, ExifInterface.ORIENTATION_ROTATE_90))
-        assertEquals(200 to 400, bitmap.width to bitmap.height)
+        val pixels = Pictures.load(context.contentResolver, picture(400, 200, ExifInterface.ORIENTATION_ROTATE_90)).pixels
+        assertEquals(200 to 400, pixels.width to pixels.height)
     }
 
     @Test
     fun `shrinks thumbnails but keeps long screenshots readable`() {
         val screenshot = Pictures.load(context.contentResolver, picture(1080, 6000))
-        assertEquals(1080, screenshot.width)
-        val thumbnail = Pictures.decode(Pictures.thumbnail(screenshot))!!
+        assertEquals(1080, screenshot.pixels.width)
+        val thumbnail = Pictures.decode(screenshot.thumbnail())!!
         assertTrue("${thumbnail.width}x${thumbnail.height}", thumbnail.width in 330..370)
     }
 

@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct KamoMemoApp: App {
     /// The app itself is in the shared Kotlin code; see shared/src/iosMain.
-    private static let kamoMemo = KamoMemo(ssh: SshConnection())
+    private static let kamoMemo = KamoMemo(ssh: SshConnection(), networks: OnnxNetworks())
 
     var body: some Scene {
         WindowGroup {

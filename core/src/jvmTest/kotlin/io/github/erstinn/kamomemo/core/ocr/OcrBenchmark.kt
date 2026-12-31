@@ -21,7 +21,7 @@ fun main(args: Array<String>) {
     val only = args.drop(2).toSet()
     val reader = OcrModels.reader()
     val results = folder.listFiles()!!.filter { it.extension in setOf("jpg", "png") && (only.isEmpty() || it.name in only) }.sorted().map { file ->
-        val picture = ImageSource(ImageIO.read(file))
+        val picture = ImageSource(ImageIO.read(file)).let { if (it.width * it.height > 16_000_000) LargeSource(it) else it }
         var page: Page? = null
         val nanos = measureNanoTime { page = runBlocking { reader.read(picture) } }
         val lines = page!!.lines.joinToString(",") { line(it, false) } + page.furigana.joinToString("") { "," + line(it, true) }
@@ -51,6 +51,11 @@ class ImageSource(private val image: BufferedImage) : PixelSource {
     override val height get() = image.height
     override fun read(left: Int, top: Int, width: Int, height: Int) =
         Pixels(width, height, image.getRGB(left, top, width, height, null, 0, width))
+}
+
+/** Like a phone, which does not hold a picture of 48 megapixels in memory. */
+class LargeSource(private val picture: PixelSource) : PixelSource by picture {
+    override val overview = PixelsSource(picture.resized(picture.width / 2, picture.height / 2))
 }
 
 /** The networks that the app ships. */

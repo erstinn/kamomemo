@@ -10,8 +10,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
-import io.github.erstinn.kamomemo.ocr.MlKitTextReader
-import io.github.erstinn.kamomemo.ocr.Picture
+import io.github.erstinn.kamomemo.ocr.JapaneseTextReader
 import io.github.erstinn.kamomemo.ocr.Pictures
 import java.io.File
 import java.io.FileNotFoundException
@@ -53,21 +52,40 @@ class OcrBenchmark {
         return results
     }
 
-    @Test
-    fun readsEveryPicture() = runBlocking {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
-        val reader = MlKitTextReader()
-        // Loading the model is not part of reading a picture.
-        reader.read(Picture(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)))
+    private fun readEveryPicture(name: String, read: suspend (File) -> String) {
         for (set in SETS) {
             val results = forEachPicture(set) { _, file ->
                 val memory = PeakMemory()
                 val start = System.nanoTime()
-                val text = runBlocking { reader.read(Picture(Pictures.load(context.contentResolver, Uri.fromFile(file)))) }
+                val text = runBlocking { read(file) }
                 val millis = (System.nanoTime() - start) / 1_000_000
                 JSONObject().put("text", text).put("millis", millis).put("peakMb", memory.stop())
             }
-            if (results != null) File(output, "$set.json").writeText(results.toString())
+            if (results != null) File(output, "$name$set.json").writeText(results.toString())
+        }
+    }
+
+    @Test
+    fun readsEveryPicture() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
+        val reader = JapaneseTextReader(context)
+        // Loading the networks is not part of reading a picture.
+        runBlocking { reader.warmUp() }
+        readEveryPicture("") { reader.read(Pictures.load(context.contentResolver, Uri.fromFile(it))).text }
+    }
+
+    /** The way the app read pictures up to version 1.1, on the same machine. */
+    @Test
+    fun readsEveryPictureWithMlKit() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
+        val reader = MlKitTextReader()
+        runBlocking { reader.read(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)) }
+        readEveryPicture("before-") { file ->
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, size)
+            var sample = 1
+            while (size.outWidth.toLong() * size.outHeight / (sample * sample) > 12_000_000) sample *= 2
+            reader.read(checkNotNull(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })))
         }
     }
 

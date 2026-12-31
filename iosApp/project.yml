@@ -11,6 +11,10 @@ packages:
   NIOTransportServices:
     url: https://github.com/apple/swift-nio-transport-services
     exactVersion: 1.28.1
+  OnnxRuntime:
+    url: https://github.com/microsoft/onnxruntime-swift-package-manager
+    # The same version as in gradle/libs.versions.toml.
+    exactVersion: 1.24.2
 settings:
   SWIFT_VERSION: "5.0"
   MARKETING_VERSION: "1.1"
@@ -22,13 +26,15 @@ targets:
     platform: iOS
     sources:
       - KamoMemo
-      # The dictionary and the tokenizer's tables: ./gradlew :core:iosData
+      # The dictionary, the tokenizer's tables and the networks: ./gradlew :core:iosData
       - path: ../core/build/ios-data
         type: folder
         buildPhase: resources
     dependencies:
       - package: NIOSSH
       - package: NIOTransportServices
+      - package: OnnxRuntime
+        product: onnxruntime
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: io.github.erstinn.kamomemo
       TARGETED_DEVICE_FAMILY: "1"

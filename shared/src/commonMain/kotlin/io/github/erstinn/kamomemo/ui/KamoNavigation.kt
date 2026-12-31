@@ -147,6 +147,7 @@ private fun ScanRoute(scan: ScanViewModel, navigation: NavHostController, snackb
         ScanActions(
             takePhoto = pictures.takePhoto,
             pickImage = pictures.choosePicture,
+            stop = scan::back,
             openHistory = { navigation.open(Routes.HISTORY) },
             openSettings = { navigation.open(Routes.SETTINGS) },
             close = scan::close,
@@ -206,6 +207,7 @@ private fun SettingsRoute(services: Services, navigation: NavHostController, sna
             back = { navigation.popBackStack() },
             setLevel = { scope.launch { services.settings.setLevel(it) } },
             setShowUnlisted = { scope.launch { services.settings.setShowUnlisted(it) } },
+            setOrientation = { scope.launch { services.settings.setOrientation(it) } },
             openKnownWords = { navigation.open(Routes.KNOWN) },
             openComputer = { navigation.open(Routes.computer(it)) },
             addComputer = { scope.launch { navigation.open(Routes.computer(services.settings.addComputer(it))) } },

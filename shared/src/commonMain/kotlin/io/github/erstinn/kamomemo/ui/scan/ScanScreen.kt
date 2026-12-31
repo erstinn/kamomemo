@@ -1,6 +1,7 @@
 package io.github.erstinn.kamomemo.ui.scan
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
@@ -8,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -82,6 +85,7 @@ import org.jetbrains.compose.resources.painterResource
 class ScanActions(
     val takePhoto: () -> Unit = {},
     val pickImage: () -> Unit = {},
+    val stop: () -> Unit = {},
     val openHistory: () -> Unit = {},
     val openSettings: () -> Unit = {},
     val close: () -> Unit = {},
@@ -113,7 +117,11 @@ fun ScanScreen(state: ScanState, actions: ScanActions, snackbars: SnackbarHostSt
         snackbarHost = { SnackbarHost(snackbars) { PondSnackbar(it) } },
     ) { padding ->
         when {
-            state.reading -> Home(padding, "Reading…", "Paddling through your picture.", busy = true, actions = null)
+            state.progress != null -> Home(padding, "Reading…", "Paddling through your picture.", busy = true) {
+                Progress(state.progress)
+                Spacer(Modifier.height(20.dp))
+                PondButton("Stop", actions.stop, Modifier.fillMaxWidth(), color = ButtonColor.PLAIN)
+            }
             open -> Column(Modifier.padding(padding)) {
                 ModeRow(state.mode, actions)
                 when (state.mode) {
@@ -121,13 +129,25 @@ fun ScanScreen(state: ScanState, actions: ScanActions, snackbars: SnackbarHostSt
                     Mode.SENTENCE -> Sentences(state, actions)
                 }
             }
-            else -> Home(padding, "Hello, little duck!", "Which words shall we fish for today?", busy = false, actions)
+            else -> Home(padding, "Hello, little duck!", "Which words shall we fish for today?", busy = false) {
+                PondButton("Take a photo", actions.takePhoto, Modifier.fillMaxWidth(), Res.drawable.ic_camera, height = 64.dp)
+                Spacer(Modifier.height(12.dp))
+                PondButton("Choose a picture", actions.pickImage, Modifier.fillMaxWidth(), Res.drawable.ic_gallery, ButtonColor.BLUE, height = 64.dp)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "You can also share a picture to KamoMemo from another app.",
+                    Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Pond.SoftTeal,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Home(padding: PaddingValues, title: String, subtitle: String, busy: Boolean, actions: ScanActions?) {
+private fun Home(padding: PaddingValues, title: String, subtitle: String, busy: Boolean, content: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -140,21 +160,22 @@ private fun Home(padding: PaddingValues, title: String, subtitle: String, busy: 
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.displaySmall)
         Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = Pond.SoftTeal)
-        if (actions != null) {
-            Spacer(Modifier.height(24.dp))
-            PondButton("Take a photo", actions.takePhoto, Modifier.fillMaxWidth(), Res.drawable.ic_camera, height = 64.dp)
-            Spacer(Modifier.height(12.dp))
-            PondButton("Choose a picture", actions.pickImage, Modifier.fillMaxWidth(), Res.drawable.ic_gallery, ButtonColor.BLUE, height = 64.dp)
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "You can also share a picture to KamoMemo from another app.",
-                Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodySmall,
-                color = Pond.SoftTeal,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Spacer(Modifier.height(24.dp))
+        content()
     }
+}
+
+@Composable
+private fun Progress(done: Float) {
+    val shown by animateFloatAsState(done, label = "progress")
+    LinearProgressIndicator(
+        { shown },
+        Modifier.fillMaxWidth().height(10.dp),
+        color = Pond.DucklingYellow,
+        trackColor = Pond.PondBlue,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
+    )
 }
 
 @Composable

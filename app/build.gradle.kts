@@ -14,7 +14,7 @@ android {
         versionCode = 2
         versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Phones, and x86_64 for the emulator. ML Kit brings about 10 MB for each.
+        // Phones, and x86_64 for the emulator. ONNX Runtime brings 26 and 31 MB.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
@@ -28,8 +28,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Already compressed. Compressing it again would only slow down unpacking.
-    androidResources.noCompress += "jmdict.bin"
+    // The dictionary is compressed already, and the networks hardly get any smaller.
+    androidResources.noCompress += listOf("jmdict.bin", "onnx")
 
     packaging {
         resources {
@@ -61,7 +61,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.coroutines.android)
-    implementation(libs.mlkit.japanese)
 
     debugImplementation(libs.compose.ui.test.manifest)
 
@@ -75,4 +74,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.coroutines.test)
+    // What the app used before, for comparison. See OcrBenchmark.
+    androidTestImplementation(libs.mlkit.japanese)
 }

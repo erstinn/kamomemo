@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import io.github.erstinn.kamomemo.core.ocr.Orientation
 import io.github.erstinn.kamomemo.core.ssh.HostKey
 import io.github.erstinn.kamomemo.core.ssh.SshTarget
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,8 @@ data class Settings(
     /** Hide words easier than this JLPT level. 5 hides nothing. */
     val level: Int = 5,
     val showUnlisted: Boolean = true,
+    /** Which way the text in pictures runs, for when the app gets it wrong by itself. */
+    val orientation: Orientation = Orientation.AUTO,
     val computers: List<Computer> = emptyList(),
     /** The computer that text goes to unless the user picks another. Null when there are none. */
     val computer: Computer? = null,
@@ -31,6 +34,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
         Settings(
             level = values[LEVEL] ?: 5,
             showUnlisted = values[SHOW_UNLISTED] ?: true,
+            orientation = Orientation.entries.find { it.name == values[ORIENTATION] } ?: Orientation.AUTO,
             computers = computers,
             computer = computers.find { it.id == values[CHOSEN] }
                 ?: computers.find { it.target.isComplete }
@@ -43,6 +47,8 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     suspend fun setLevel(level: Int) = set(LEVEL, level)
 
     suspend fun setShowUnlisted(show: Boolean) = set(SHOW_UNLISTED, show)
+
+    suspend fun setOrientation(orientation: Orientation) = set(ORIENTATION, orientation.name)
 
     /** Returns the new computer's id. */
     suspend fun addComputer(system: ComputerSystem): Int {
@@ -98,6 +104,7 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     private companion object {
         val LEVEL = intPreferencesKey("jlpt_level")
         val SHOW_UNLISTED = booleanPreferencesKey("show_unlisted")
+        val ORIENTATION = stringPreferencesKey("text_direction")
         val COMPUTERS = stringPreferencesKey("computers")
         val CHOSEN = intPreferencesKey("computer")
         val PUBLIC_KEY = stringPreferencesKey("ssh_public_key")

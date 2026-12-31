@@ -4,7 +4,7 @@ name: OCR benchmark
 on:
   push:
     branches: ["claude/**", main]
-    paths: ["benchmark/**", "tools/benchmark/**", ".github/workflows/benchmark.yml"]
+    paths: ["core/src/commonMain/**/ocr/**", "app/src/main/assets/ocr/**", "benchmark/**", "tools/benchmark/**", ".github/workflows/benchmark.yml"]
   workflow_dispatch:
 permissions:
   contents: read

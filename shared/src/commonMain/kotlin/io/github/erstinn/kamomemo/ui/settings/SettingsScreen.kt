@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.erstinn.kamomemo.core.ocr.Orientation
 import io.github.erstinn.kamomemo.data.ComputerSystem
 import io.github.erstinn.kamomemo.data.Settings
 import io.github.erstinn.kamomemo.resources.Res
@@ -53,6 +54,7 @@ class SettingsActions(
     val back: () -> Unit = {},
     val setLevel: (Int) -> Unit = {},
     val setShowUnlisted: (Boolean) -> Unit = {},
+    val setOrientation: (Orientation) -> Unit = {},
     val openKnownWords: () -> Unit = {},
     val openComputer: (Int) -> Unit = {},
     val addComputer: (ComputerSystem) -> Unit = {},
@@ -71,6 +73,7 @@ fun SettingsScreen(settings: Settings, knownWords: Int, actions: SettingsActions
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             WordSettings(settings, knownWords, actions)
+            PictureSettings(settings.orientation, actions)
             Computers(settings, actions)
             Panel {
                 LinkRow("About KamoMemo", "Dictionaries, licences, privacy", actions.openAbout)
@@ -113,6 +116,26 @@ private fun WordSettings(settings: Settings, knownWords: Int, actions: SettingsA
         )
     }
     LinkRow("Words I know", if (knownWords == 1) "1 word is hidden" else "$knownWords words are hidden", actions.openKnownWords)
+}
+
+@Composable
+private fun PictureSettings(orientation: Orientation, actions: SettingsActions) = Panel {
+    Heading("Text in pictures")
+    Text("Which way it runs", style = MaterialTheme.typography.bodyMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choice("Auto", orientation == Orientation.AUTO) { actions.setOrientation(Orientation.AUTO) }
+        Choice("Horizontal", orientation == Orientation.HORIZONTAL) { actions.setOrientation(Orientation.HORIZONTAL) }
+        Choice("Vertical", orientation == Orientation.VERTICAL) { actions.setOrientation(Orientation.VERTICAL) }
+    }
+    Text(
+        when (orientation) {
+            Orientation.AUTO -> "KamoMemo looks at each picture and also reads pages that have both."
+            Orientation.HORIZONTAL -> "Every picture is read in rows, from left to right."
+            Orientation.VERTICAL -> "Every picture is read in columns, from right to left."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = Pond.SoftTeal,
+    )
 }
 
 @Composable

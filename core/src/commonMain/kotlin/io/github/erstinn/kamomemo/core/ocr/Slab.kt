@@ -63,6 +63,8 @@ class Slab(
         return Slab((x0 + x1) / 2, (y0 + y1) / 2, sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)), max(thickness, next.thickness), atan2(y1 - y0, x1 - x0))
     }
 
+    fun moved(dx: Float, dy: Float) = Slab(x + dx, y + dy, length, thickness, angle, bend)
+
     fun sized(length: Float, thickness: Float) = Slab(x, y, length, thickness, angle, bend)
 
     /** Only [share] of its thickness, moved by [across]. */
@@ -83,6 +85,13 @@ class Slab(
             if (abs(along) < length / 2 && abs(across) < thickness / 2) inside++
         }
         return inside > steps * steps * 6 / 10
+    }
+
+    /** The upright box around it, bends included: left, top, right, bottom. */
+    fun bounds(): FloatArray {
+        val across = listOf(-thickness / 2 + (bend?.min() ?: 0f), thickness / 2 + (bend?.max() ?: 0f))
+        val corners = listOf(-length / 2, length / 2).flatMap { u -> across.map { v -> x + u * cos(angle) - v * sin(angle) to y + u * sin(angle) + v * cos(angle) } }
+        return floatArrayOf(corners.minOf { it.first }, corners.minOf { it.second }, corners.maxOf { it.first }, corners.maxOf { it.second })
     }
 
     /** The four corners, starting where one starts to read. */

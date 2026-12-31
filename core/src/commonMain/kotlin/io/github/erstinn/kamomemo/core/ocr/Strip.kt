@@ -107,13 +107,11 @@ class Strip(val pixels: Pixels) {
 
             val bends = FloatArray(width) { line.bendAt((it + 0.5f) * step) }
             val reach = line.thickness / 2
-            val edges = listOf(-line.length / 2, line.length / 2).flatMap { u ->
-                listOf(bends.min() - reach, bends.max() + reach).map { v -> x(u, v) to y(u, v) }
-            }
-            val left = floor(edges.minOf { it.first } - 1).toInt().coerceIn(0, picture.width - 1)
-            val top = floor(edges.minOf { it.second } - 1).toInt().coerceIn(0, picture.height - 1)
-            val right = ceil(edges.maxOf { it.first } + 1).toInt().coerceIn(left + 1, picture.width)
-            val bottom = ceil(edges.maxOf { it.second } + 1).toInt().coerceIn(top + 1, picture.height)
+            val edges = line.bounds()
+            val left = floor(edges[0] - 1).toInt().coerceIn(0, picture.width - 1)
+            val top = floor(edges[1] - 1).toInt().coerceIn(0, picture.height - 1)
+            val right = ceil(edges[2] + 1).toInt().coerceIn(left + 1, picture.width)
+            val bottom = ceil(edges[3] + 1).toInt().coerceIn(top + 1, picture.height)
             val source = picture.read(left, top, right - left, bottom - top)
 
             // Average as many samples as there are pixels, so that thin strokes do not fall between them.

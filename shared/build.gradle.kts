@@ -49,6 +49,7 @@ kotlin {
             implementation(libs.androidx.core)
             implementation(libs.androidx.datastore)
             implementation(libs.androidx.exifinterface)
+            implementation(libs.onnxruntime.android)
         }
         iosMain.dependencies {
             implementation(libs.sqlite.bundled)

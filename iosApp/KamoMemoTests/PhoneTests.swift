@@ -2,7 +2,7 @@
 import Shared
 import XCTest
 
-/// Apple's text recognition and the Keychain, by way of the shared code.
+/// Reading pictures on a phone and the Keychain, by way of the shared code.
 final class PhoneTests: XCTestCase {
     private let notice = ["来月から電気料金のお支払いは口座振替を", "ご利用いただけます。お申し込みは窓口ま", "でお越しください。"]
 
@@ -27,8 +27,10 @@ final class PhoneTests: XCTestCase {
         }
     }
 
-    private func read(_ image: UIImage) async throws -> String {
-        let text = try await VisionTextReader().read(picture: Picture.companion.of(image: image))
+    private static let reader = SwiftNetworksKt.JapaneseTextReader(swift: OnnxNetworks())
+
+    private func read(_ image: UIImage, _ orientation: Orientation = .auto_) async throws -> String {
+        let text = try await Self.reader.read(picture: Picture.companion.of(image: image), orientation: orientation) { _ in }.text
         print("RECOGNISED: \(text)")
         return text
     }
@@ -60,7 +62,47 @@ final class PhoneTests: XCTestCase {
         let picture = Picture.companion.of(image: sideways)
         XCTAssertEqual(picture.width, 440)
         XCTAssertEqual(picture.height, 1000)
-        XCTAssertEqual(picture.image.imageOrientation, .up)
+        XCTAssertEqual(picture.pixels.width, 440)
+        XCTAssertEqual(picture.pixels.height, 1000)
+    }
+
+    func testReadsAPhotoThatLiesOnItsSide() async throws {
+        // The camera turns the picture to the left and notes that it has to be turned back.
+        let upright = page([notice])
+        let size = CGSize(width: upright.size.height, height: upright.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let stored = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.translateBy(x: 0, y: size.height)
+            context.cgContext.rotate(by: -.pi / 2)
+            upright.draw(at: .zero)
+        }
+        let text = try await read(UIImage(cgImage: stored.cgImage!, scale: 1, orientation: .right))
+        XCTAssertEqual(text, notice.joined())
+    }
+
+    /// Columns of characters, the first one on the right.
+    private func vertical(_ columns: [String]) -> UIImage {
+        let size = CGSize(width: 200 + columns.count * 80, height: 1000)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let font = UIFont(name: "HiraMinProN-W3", size: 44) ?? .systemFont(ofSize: 44)
+            for (i, column) in columns.enumerated() {
+                for (j, character) in column.enumerated() {
+                    let place = CGPoint(x: size.width - 144 - CGFloat(i * 80), y: 90 + CGFloat(j * 46))
+                    (String(character) as NSString).draw(at: place, withAttributes: [.font: font])
+                }
+            }
+        }
+    }
+
+    func testReadsColumnsFromRightToLeft() async throws {
+        let columns = ["吾輩は猫である名前はまだ無いどこ", "で生れたかとんと見当がつかぬ何で", "も薄暗いじめじめした所で"]
+        let text = try await read(vertical(columns))
+        XCTAssertEqual(text, columns.joined())
     }
 
     func testTheKeychainKeepsTheNewestSecret() {

@@ -51,6 +51,10 @@ val ocrModels = rootProject.layout.projectDirectory.dir("app/src/main/assets/ocr
 
 /** An iPhone app can read files where they are installed, so there the dictionary is not packed. */
 abstract class IosData : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val ocr: DirectoryProperty
+
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val dictionary: RegularFileProperty
@@ -76,6 +80,7 @@ abstract class IosData : DefaultTask() {
                 eachFile { path = name }
                 includeEmptyDirs = false
             }
+            from(ocr)
         }
         GZIPInputStream(dictionary.get().asFile.inputStream()).use { input ->
             output.file("jmdict.db").get().asFile.outputStream().use(input::copyTo)
@@ -87,8 +92,9 @@ val kuromojiFiles = configurations.create("kuromojiFiles") { isTransitive = fals
 dependencies.add(kuromojiFiles.name, libs.kuromoji.ipadic)
 
 val iosData = tasks.register<IosData>("iosData") {
-    description = "Collects the dictionary and the tokenizer's tables for the iPhone app."
+    description = "Collects the dictionary, the tokenizer's tables and the networks for the iPhone app."
     dictionary = packedDictionary
+    ocr = ocrModels
     kuromoji.from(kuromojiFiles)
     output = layout.buildDirectory.dir("ios-data")
 }

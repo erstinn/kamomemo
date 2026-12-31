@@ -3,6 +3,8 @@ package io.github.erstinn.kamomemo
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.room.Room
+import io.github.erstinn.kamomemo.core.ocr.Orientation
+import io.github.erstinn.kamomemo.core.ocr.Page
 import io.github.erstinn.kamomemo.core.ssh.HostKey
 import io.github.erstinn.kamomemo.core.ssh.SendResult
 import io.github.erstinn.kamomemo.core.ssh.SshClient
@@ -13,6 +15,8 @@ import io.github.erstinn.kamomemo.data.ScanRepository
 import io.github.erstinn.kamomemo.data.SecretBox
 import io.github.erstinn.kamomemo.data.SettingsStore
 import io.github.erstinn.kamomemo.data.Vocabulary
+import io.github.erstinn.kamomemo.ocr.Picture
+import io.github.erstinn.kamomemo.ocr.TextReader
 import io.github.erstinn.kamomemo.pc.PcClipboard
 import java.io.File
 import java.util.Base64
@@ -22,6 +26,7 @@ const val NOTICE = "来月から電気料金のお支払いは口座振替をご
 /** The app's real parts, except for the text recognition, the Android Keystore and the network. */
 class TestServices(context: Context) {
     var recognised = NOTICE
+    val readAs = mutableListOf<Orientation>()
     val sent = mutableListOf<Pair<String, HostKey?>>()
     val targets = mutableListOf<SshTarget>()
     var answer: (HostKey?) -> SendResult = { SendResult.Sent }
@@ -34,7 +39,7 @@ class TestServices(context: Context) {
         scans = scans,
         settings = settings,
         vocabulary = Vocabulary(context),
-        reader = { recognised },
+        reader = FakeReader(),
         pc = PcClipboard(settings, PlainBox, FakeSsh()),
         version = "1.0",
     )
@@ -43,6 +48,13 @@ class TestServices(context: Context) {
     suspend fun setUpArch() {
         settings.changeComputer(1) { it.copy(target = SshTarget("arch.local", 22, "me")) }
         services.pc.createKey()
+    }
+
+    private inner class FakeReader : TextReader {
+        override suspend fun read(picture: Picture, orientation: Orientation, onProgress: (Float) -> Unit): Page {
+            readAs += orientation
+            return Page(recognised)
+        }
     }
 
     private inner class FakeSsh : SshClient {

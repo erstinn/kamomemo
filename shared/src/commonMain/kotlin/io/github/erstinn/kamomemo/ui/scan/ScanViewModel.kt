@@ -14,11 +14,13 @@ import io.github.erstinn.kamomemo.data.Settings
 import io.github.erstinn.kamomemo.ocr.PictureSource
 import io.github.erstinn.kamomemo.ocr.decodeThumbnail
 import io.github.erstinn.kamomemo.pc.PcResult
+import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -53,12 +56,15 @@ data class ScanState(
     val hidden: Int = 0,
     val copiedKeys: Set<String> = emptySet(),
     val selection: Selection? = null,
-    val reading: Boolean = false,
+    /** How much of a picture has been read, from 0 to 1. Null when there is none to read. */
+    val progress: Float? = null,
     val sending: Boolean = false,
     val computers: List<Computer> = emptyList(),
     /** Where text goes unless the user picks another one. */
     val computer: Computer? = null,
 ) {
+    val reading: Boolean get() = progress != null
+
     val selectedWord: VocabWord? get() = (selection as? Selection.Word)?.let { chosen -> words?.find { it.key == chosen.key } }
 
     val selectedText: String?
@@ -89,7 +95,7 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
     private val scanId = saved.getStateFlow<Long?>(SCAN, null)
     private val mode = saved.getStateFlow(MODE, Mode.VOCAB)
     private val selection = MutableStateFlow<Selection?>(null)
-    private val reading = MutableStateFlow(false)
+    private val progress = MutableStateFlow<Float?>(null)
     private val sending = MutableStateFlow(false)
     private val _image = MutableStateFlow<ImageBitmap?>(null)
     private val _confirm = MutableStateFlow<PcResult.ConfirmHostKey?>(null)
@@ -135,13 +141,13 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
 
     private val copied = scanId.flatMapLatest { id -> if (id == null) flowOf(emptySet()) else services.scans.copiedKeys(id) }
 
-    private data class Interaction(val mode: Mode, val selection: Selection?, val reading: Boolean, val sending: Boolean)
+    private data class Interaction(val mode: Mode, val selection: Selection?, val progress: Float?, val sending: Boolean)
 
     val state: StateFlow<ScanState> = combine(
         analysis,
         settings,
         copied,
-        combine(mode, selection, reading, sending, ::Interaction),
+        combine(mode, selection, progress, sending, ::Interaction),
     ) { analysis, (settings, filter), copied, interaction ->
         val words = analysis.words?.filter(filter::accepts)
         ScanState(
@@ -153,7 +159,7 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
             hidden = (analysis.words?.size ?: 0) - (words?.size ?: 0),
             copiedKeys = copied,
             selection = interaction.selection,
-            reading = interaction.reading,
+            progress = interaction.progress,
             sending = interaction.sending,
             computers = settings.computers,
             computer = settings.computer,
@@ -161,25 +167,32 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ScanState())
 
     init {
+        warmUp { services.vocabulary.warmUp() }
+        warmUp { services.reader.warmUp() }
+        scanId.value?.let(::loadImage)
+    }
+
+    private fun warmUp(part: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                services.vocabulary.warmUp()
+                part()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // Reported when the first scan needs it.
             }
         }
-        scanId.value?.let(::loadImage)
     }
 
     fun read(source: PictureSource) {
-        readingJob?.cancel()
+        val previous = readingJob
         readingJob = viewModelScope.launch {
-            reading.value = true
+            previous?.cancelAndJoin()
+            progress.value = 0f
             try {
                 val picture = withContext(Dispatchers.IO) { source.load() }
-                val text = services.reader.read(picture)
+                val orientation = services.settings.settings.first().orientation
+                val text = services.reader.read(picture, orientation, ::advance).text
                 if (text.isBlank()) {
                     show("No Japanese text found. Try a closer or sharper picture.", Message.Kind.ERROR)
                 } else {
@@ -194,11 +207,14 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
             } catch (e: Exception) {
                 show("This picture could not be read: ${e.message}", Message.Kind.ERROR)
             } finally {
-                reading.value = false
+                progress.value = null
                 source.discard()
             }
         }
     }
+
+    /** Several lines are read at once, so the news of them can come out of order. */
+    private fun advance(done: Float) = progress.update { before -> before?.let { max(it, done) } }
 
     fun openScan(id: Long) {
         if (id == scanId.value) return
@@ -221,7 +237,9 @@ class ScanViewModel(private val services: Services, private val saved: SavedStat
 
     /** Back: stops reading a picture, or else leaves the open scan. */
     fun back() {
-        if (reading.value) readingJob?.cancel() else close()
+        if (progress.value == null) return close()
+        readingJob?.cancel()
+        progress.value = null
     }
 
     fun close() {

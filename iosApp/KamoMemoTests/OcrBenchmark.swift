@@ -25,17 +25,20 @@ final class OcrBenchmark: XCTestCase {
     }
 
     func testReadsEveryPicture() async throws {
-        let reader = VisionTextReader()
+        let reader = SwiftNetworksKt.JapaneseTextReader(swift: OnnxNetworks())
+        // Loading the networks is not part of reading a picture.
+        try await reader.warmUp()
         try await forEachPicture("ios") { data in
             let memory = PeakMemory()
             let start = Date()
             let picture = try XCTUnwrap(Picture.companion.of(data: data))
-            let text = try await reader.read(picture: picture)
+            let text = try await reader.read(picture: picture, orientation: .auto_) { _ in }.text
             return ["text": text, "millis": Int(Date().timeIntervalSince(start) * 1000), "peakMb": memory.stop()]
         }
     }
 
-    /// Whether Vision's own language correction does more good than harm.
+    /// What Apple's text recognition reads, which the app used before. Its own language correction
+    /// makes no difference to speak of.
     func testRecordsWhatVisionSees() async throws {
         for corrected in [false, true] {
             try await forEachPicture(corrected ? "vision-corrected" : "vision") { data in
@@ -43,7 +46,9 @@ final class OcrBenchmark: XCTestCase {
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["ja-JP", "en-US"]
                 request.usesLanguageCorrection = corrected
+                let start = Date()
                 try VNImageRequestHandler(data: data).perform([request])
+                let millis = Int(Date().timeIntervalSince(start) * 1000)
                 let lines = (request.results ?? []).map { found -> [String: Any] in
                     let guesses = found.topCandidates(5)
                     return [
@@ -53,7 +58,7 @@ final class OcrBenchmark: XCTestCase {
                         "corners": [found.topLeft, found.topRight, found.bottomRight, found.bottomLeft].flatMap { [$0.x, 1 - $0.y] },
                     ]
                 }
-                return ["text": lines.compactMap { $0["text"] as? String }.joined(separator: "\n"), "lines": lines]
+                return ["text": lines.compactMap { $0["text"] as? String }.joined(separator: "\n"), "millis": millis, "lines": lines]
             }
         }
     }
