@@ -123,13 +123,7 @@ actual fun formatDate(millis: Long): String = NSDateFormatter().run {
     stringFromDate(NSDate.dateWithTimeIntervalSince1970(millis / 1000.0))
 }
 
-actual object PlatformCredits {
-    actual val recognition = Credit(
-        "Text recognition is part of iOS and runs on this iPhone.",
-        "Apple's Vision framework" to "https://developer.apple.com/documentation/vision",
-    )
-    actual val libraries = listOf(
-        Library("SwiftNIO, SwiftNIO SSH, Swift Crypto and related packages", "Apple Inc. and the project authors, Apache License 2.0", "swift-notice.txt", "apache-2.0.txt"),
-        Library("SQLite", "In the public domain"),
-    )
-}
+actual val platformLibraries = listOf(
+    Library("SwiftNIO, SwiftNIO SSH, Swift Crypto and related packages", "Apple Inc. and the project authors, Apache License 2.0", "swift-notice.txt", "apache-2.0.txt"),
+    Library("SQLite", "In the public domain"),
+)

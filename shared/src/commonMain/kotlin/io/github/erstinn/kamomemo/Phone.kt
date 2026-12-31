@@ -18,13 +18,8 @@ expect fun rememberTextActions(): TextActions
 /** Date and time the way the phone is set to show them. */
 expect fun formatDate(millis: Long): String
 
-/** What the About screen has to say on this kind of phone only. */
-expect object PlatformCredits {
-    val recognition: Credit
-    val libraries: List<Library>
-}
-
-class Credit(val text: String, vararg val links: Pair<String, String>)
+/** Software that only this kind of phone needs. The About screen names it. */
+expect val platformLibraries: List<Library>
 
 /** [files] are in composeResources/files/licenses. */
 class Library(val name: String, val holder: String, vararg val files: String)

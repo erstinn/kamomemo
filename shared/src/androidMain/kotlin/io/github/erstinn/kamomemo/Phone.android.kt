@@ -55,14 +55,7 @@ actual fun rememberTextActions(): TextActions {
 actual fun formatDate(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
-actual object PlatformCredits {
-    actual val recognition = Credit(
-        "Text recognition is by Google's ML Kit. Google states that ML Kit does not send your pictures or text to it, " +
-            "but may send usage and performance figures about itself.",
-        "ML Kit data disclosure" to "https://developers.google.com/ml-kit/android-data-disclosure",
-    )
-    actual val libraries = listOf(
-        Library("JSch", "JCraft and Matthias Wiedemann, BSD-style licence", "jsch.txt"),
-        Library("Bouncy Castle", "The Legion of the Bouncy Castle", "bouncycastle.txt"),
-    )
-}
+actual val platformLibraries = listOf(
+    Library("JSch", "JCraft and Matthias Wiedemann, BSD-style licence", "jsch.txt"),
+    Library("Bouncy Castle", "The Legion of the Bouncy Castle", "bouncycastle.txt"),
+)

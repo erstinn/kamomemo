@@ -2,7 +2,10 @@ package io.github.erstinn.kamomemo.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +26,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
-import io.github.erstinn.kamomemo.PlatformCredits
+import io.github.erstinn.kamomemo.platformLibraries
 import io.github.erstinn.kamomemo.resources.Res
 import io.github.erstinn.kamomemo.ui.DuckPond
 import io.github.erstinn.kamomemo.ui.PondTopBar
@@ -38,6 +41,20 @@ fun AboutScreen(version: String, dictionaryDate: String?, onBack: () -> Unit) {
         ) {
             DuckPond()
             Text("KamoMemo $version", style = MaterialTheme.typography.headlineSmall)
+            Panel {
+                Heading("Text recognition")
+                Credit(
+                    "Text is read by a neural network from NDLOCR-Lite by the National Diet Library of Japan (CC BY 4.0). " +
+                        "It was changed for this app, to be smaller and faster.",
+                    "NDLOCR-Lite" to "https://github.com/ndl-lab/ndlocr-lite",
+                    "CC BY 4.0" to "https://creativecommons.org/licenses/by/4.0/",
+                )
+                Credit(
+                    "Another one, PP-OCRv6 by the PaddlePaddle authors (Apache License 2.0), finds the lines. It was converted by OnnxOCR.",
+                    "PaddleOCR" to "https://github.com/PaddlePaddle/PaddleOCR",
+                    "OnnxOCR" to "https://github.com/jingsongliujing/OnnxOCR",
+                )
+            }
             Panel {
                 Heading("Dictionary")
                 Credit(
@@ -77,13 +94,14 @@ fun AboutScreen(version: String, dictionaryDate: String?, onBack: () -> Unit) {
                         "backups. Text leaves the phone only when you tap “Copy to” one of your computers, and goes only there.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Credit(PlatformCredits.recognition.text, *PlatformCredits.recognition.links)
             }
             Panel {
                 Heading("Software and font")
                 Licence("Kuromoji and the IPADIC dictionary", "Atilika Inc. and NAIST", "kuromoji-notice.txt", "apache-2.0.txt")
                 Licence("AndroidX, Jetpack Compose, Kotlin, Material icons", "Google and JetBrains, Apache License 2.0", "apache-2.0.txt")
-                PlatformCredits.libraries.forEach { Licence(it.name, it.holder, *it.files) }
+                Licence("ONNX Runtime", "Microsoft Corporation, MIT licence, with software of others", "onnxruntime.txt", "onnxruntime-notices.txt")
+                Licence("PP-OCRv6", "The PaddlePaddle authors, Apache License 2.0", "apache-2.0.txt")
+                platformLibraries.forEach { Licence(it.name, it.holder, *it.files) }
                 Licence("Rounded M+ 1c", "The Rounded M+ Project Authors, SIL Open Font License", "mplus-rounded.txt")
             }
         }
@@ -117,10 +135,13 @@ private fun Licence(name: String, holder: String, vararg files: String) {
             Text(if (open) "Hide licence" else "Read licence", color = Pond.DeepTeal, style = MaterialTheme.typography.labelMedium)
         }
         if (open) {
-            val text by produceState("") {
-                value = files.map { Res.readBytes("files/licenses/$it").decodeToString() }.joinToString("\n\n")
+            val paragraphs by produceState(emptyList<String>()) {
+                value = files.flatMap { Res.readBytes("files/licenses/$it").decodeToString().split(Regex("\n{2,}")) }
             }
-            Text(text, style = MaterialTheme.typography.labelSmall)
+            // Some have thousands of lines. Only those that one can see are laid out.
+            LazyColumn(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(paragraphs) { Text(it, style = MaterialTheme.typography.labelSmall) }
+            }
         }
     }
 }

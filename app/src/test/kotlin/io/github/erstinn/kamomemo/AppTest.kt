@@ -10,6 +10,8 @@ import android.os.Looper
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.erstinn.kamomemo.core.ocr.Orientation
 import io.github.erstinn.kamomemo.core.ssh.HostKey
 import io.github.erstinn.kamomemo.core.ssh.SendResult
 import io.github.erstinn.kamomemo.core.ssh.SshFailure
@@ -43,6 +46,7 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -393,14 +397,57 @@ class AppTest {
         waitForText("Hidden: N5 and N4.")
 
         compose.onNodeWithText("About KamoMemo").performScrollTo().performClick()
+        waitForText("National Diet Library of Japan")
         waitForText("Electronic Dictionary Research and Development Group")
         waitForText("JMdict version of 20")
         screenshot("19-about")
+        compose.onNodeWithText("ONNX Runtime").performScrollTo()
+        compose.onAllNodesWithText("Read licence")[2].performScrollTo().performClick()
+        waitForText("Copyright (c) Microsoft Corporation")
+        compose.onNodeWithText("PP-OCRv6").performScrollTo()
+        screenshot("22-licence")
         tapIcon("Back")
         tapIcon("Back")
         waitFor(hasText("契約"))
         assertTrue(compose.onAllNodesWithText("学校").fetchSemanticsNodes().isEmpty())
         waitForText("1 hidden")
+    }
+
+    @Test
+    fun `the direction of the text can be chosen`() {
+        scan()
+        tapIcon("Settings")
+        compose.onNodeWithText("Vertical").performScrollTo().performClick()
+        waitForText("Every picture is read in columns, from right to left.")
+        screenshot("23-settings-pictures")
+        tapIcon("Back")
+        scan()
+        waitUntil { test.readAs.size == 2 }
+        assertEquals(listOf(Orientation.AUTO, Orientation.VERTICAL), test.readAs)
+    }
+
+    @Test
+    fun `one can see how far the reading is, and stop it`() {
+        var stopped = false
+        test.whileReading = { onProgress ->
+            onProgress(0.4f)
+            // News of an earlier line that comes late.
+            onProgress(0.3f)
+            try {
+                awaitCancellation()
+            } finally {
+                stopped = true
+            }
+        }
+        viewModel.read(pictureSource(compose.activity.contentResolver, Uri.fromFile(page(NOTICE))))
+        waitFor(SemanticsMatcher("shows 40 %") { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current == 0.4f })
+        screenshot("24-reading")
+        tap("Stop")
+        waitForText("Hello, little duck!")
+        waitUntil { stopped }
+
+        test.whileReading = {}
+        scan()
     }
 
     @Test

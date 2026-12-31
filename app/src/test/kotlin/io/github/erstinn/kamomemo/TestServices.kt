@@ -27,6 +27,8 @@ const val NOTICE = "来月から電気料金のお支払いは口座振替をご
 class TestServices(context: Context) {
     var recognised = NOTICE
     val readAs = mutableListOf<Orientation>()
+    /** What the reader does before it has the text. */
+    var whileReading: suspend (onProgress: (Float) -> Unit) -> Unit = {}
     val sent = mutableListOf<Pair<String, HostKey?>>()
     val targets = mutableListOf<SshTarget>()
     var answer: (HostKey?) -> SendResult = { SendResult.Sent }
@@ -53,6 +55,7 @@ class TestServices(context: Context) {
     private inner class FakeReader : TextReader {
         override suspend fun read(picture: Picture, orientation: Orientation, onProgress: (Float) -> Unit): Page {
             readAs += orientation
+            whileReading(onProgress)
             return Page(recognised)
         }
     }
