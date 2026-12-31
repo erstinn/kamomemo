@@ -1,0 +1,26 @@
+name: iPhone app
+
+on:
+  push:
+    branches: ["claude/**", main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: What this Mac has
+        run: |
+          sw_vers; uname -m; xcodebuild -version; swift --version
+          /usr/libexec/java_home -V || true; env | grep JAVA_HOME || true
+          xcrun simctl list devices available | tail -40
+          xcrun simctl list runtimes
+          sw_vers > mac.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: mac.txt
