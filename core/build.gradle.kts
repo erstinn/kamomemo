@@ -51,6 +51,7 @@ java {
 // The dictionary the app ships is the dictionary the tests run against.
 val packedDictionary = rootProject.layout.projectDirectory.file("app/src/main/assets/jmdict.bin")
 val ocrModels = rootProject.layout.projectDirectory.dir("app/src/main/assets/ocr")
+val benchmarkPictures = rootProject.layout.projectDirectory.dir("benchmark/test")
 
 /** An iPhone app can read files where they are installed, so there the dictionary is not packed. */
 abstract class IosData : DefaultTask() {
@@ -152,8 +153,10 @@ val iosData = tasks.register<IosData>("iosData") {
 tasks.named<Test>("jvmTest") {
     inputs.files(packedDictionary)
     inputs.dir(ocrModels)
+    inputs.dir(benchmarkPictures)
     systemProperty("kamomemo.dictionary", packedDictionary.asFile.path)
     systemProperty("kamomemo.ocr", ocrModels.asFile.path)
+    systemProperty("kamomemo.benchmark", benchmarkPictures.asFile.path)
     systemProperty("kamomemo.pcScript", rootProject.file("pc/kamomemo-clip").path)
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     testLogging { events("failed", "skipped") }

@@ -1,0 +1,107 @@
+package io.github.erstinn.kamomemo.core.ocr
+
+import io.github.erstinn.kamomemo.core.text.SentenceSplitter
+import java.io.File
+import java.util.Collections
+import javax.imageio.ImageIO
+import kotlin.math.min
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.test.runTest
+
+/** Reads pictures with the networks that the app ships. */
+class PageReaderTest {
+    private val pictures = File(System.getProperty("kamomemo.benchmark"))
+
+    private fun open(name: String): PixelSource =
+        ImageSource(ImageIO.read(File(pictures, name))).let { if (it.width * it.height > 16_000_000) LargeSource(it) else it }
+
+    /** What the pictures in benchmark/test really say. */
+    private val truth = Regex("""(?s)"file": "([^"]+)".*?"text": "((?:[^"\\]|\\.)*)"""").findAll(File(pictures, "truth.json").readText())
+        .associate { it.groupValues[1] to it.groupValues[2].replace("\\n", "\n").replace("\\\"", "\"").replace('　', ' ') }
+
+    @Test
+    fun `pictures of every kind are read nearly without mistakes`() = runTest(timeout = 5.minutes) {
+        assertEquals(37, truth.size)
+        var mistakes = 0
+        for ((name, text) in truth) {
+            val read = reader.read(open(name)).text
+            val wrong = mistakes(text.filterNot { it.isWhitespace() }, read.filterNot { it.isWhitespace() })
+            assertTrue(wrong <= text.length * 0.05, "$name has $wrong mistakes:\n$read")
+            mistakes += wrong
+        }
+        assertTrue(mistakes <= truth.values.sumOf { it.length } * 0.01, "$mistakes mistakes")
+    }
+
+    @Test
+    fun `sentences come out whole, in rows and in columns`() = runTest(timeout = 1.minutes) {
+        for (name in listOf("h-notice.jpg", "v-multi-notice.jpg", "textbook-vertical.jpg", "ruby-horizontal.jpg", "large-48mp.jpg")) {
+            assertEquals(SentenceSplitter.split(truth.getValue(name)), SentenceSplitter.split(reader.read(open(name)).text), name)
+        }
+    }
+
+    @Test
+    fun `pictures without text or of odd sizes are empty pages`() = runTest(timeout = 1.minutes) {
+        for ((width, height) in listOf(1 to 1, 7 to 3, 1 to 900, 3000 to 5, 31 to 33, 640 to 480)) {
+            for (color in listOf(0x000000, 0x7F7F7F, 0xFFFFFF)) {
+                val empty = PixelsSource(Pixels(width, height, IntArray(width * height) { color }))
+                for (orientation in Orientation.entries) assertEquals("", reader.read(empty, orientation).text, "$width x $height")
+            }
+        }
+        // Whatever it sees in noise: this only has to come to an end.
+        val random = Random(1)
+        reader.read(PixelsSource(Pixels(800, 600, IntArray(800 * 600) { random.nextInt(0x1000000) })))
+    }
+
+    @Test
+    fun `the practice page is full of one character`() = runTest(timeout = 1.minutes) {
+        val page = reader.practise()
+        assertTrue(page.text.length > 200)
+        assertEquals(setOf('田'), page.text.filterNot { it.isWhitespace() }.toSet())
+    }
+
+    @Test
+    fun `progress only goes forward`() = runTest(timeout = 1.minutes) {
+        val progress = Collections.synchronizedList(ArrayList<Float>())
+        reader.read(open("h-notice.jpg")) { progress += it }
+        assertEquals(1f, progress.max())
+        assertTrue(progress.first() < 0.5f && progress.size > 5)
+    }
+
+    @Test
+    fun `reading can be stopped`() = runTest(timeout = 1.minutes) {
+        var lines = 0
+        assertFailsWith<CancellationException> {
+            coroutineScope {
+                reader.read(open("novel-photo.jpg")) {
+                    lines++
+                    cancel()
+                }
+            }
+        }
+        assertTrue(lines < 8, "It went on for $lines lines")
+    }
+
+    /** How many characters have to be put in, taken out or changed. */
+    private fun mistakes(a: String, b: String): Int {
+        var row = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val next = IntArray(b.length + 1)
+            next[0] = i + 1
+            for (j in b.indices) next[j + 1] = min(min(next[j], row[j + 1]) + 1, row[j] + if (a[i] == b[j]) 0 else 1)
+            row = next
+        }
+        return row.last()
+    }
+
+    private companion object {
+        val reader by lazy { OcrModels.reader() }
+    }
+}
