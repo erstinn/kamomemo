@@ -15,6 +15,9 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
+        commonMain.dependencies {
+            implementation(libs.coroutines.core)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
@@ -22,10 +25,14 @@ kotlin {
             implementation(libs.kuromoji.ipadic)
             implementation(libs.jsch)
             implementation(libs.bouncycastle)
+            // Android has a package of its own with the same classes.
+            compileOnly(libs.onnxruntime.jvm)
         }
         jvmTest.dependencies {
             implementation(libs.junit)
             implementation(libs.sqlite.jdbc)
+            implementation(libs.onnxruntime.jvm)
+            implementation(libs.coroutines.test)
         }
         iosMain.dependencies {
             implementation(libs.sqlite.bundled)
@@ -40,6 +47,7 @@ java {
 
 // The dictionary the app ships is the dictionary the tests run against.
 val packedDictionary = rootProject.layout.projectDirectory.file("app/src/main/assets/jmdict.bin")
+val ocrModels = rootProject.layout.projectDirectory.dir("app/src/main/assets/ocr")
 
 /** An iPhone app can read files where they are installed, so there the dictionary is not packed. */
 abstract class IosData : DefaultTask() {
@@ -87,10 +95,22 @@ val iosData = tasks.register<IosData>("iosData") {
 
 tasks.named<Test>("jvmTest") {
     inputs.files(packedDictionary)
+    inputs.dir(ocrModels)
     systemProperty("kamomemo.dictionary", packedDictionary.asFile.path)
+    systemProperty("kamomemo.ocr", ocrModels.asFile.path)
     systemProperty("kamomemo.pcScript", rootProject.file("pc/kamomemo-clip").path)
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
     testLogging { events("failed", "skipped") }
+}
+
+// See OcrBenchmark.kt.
+tasks.register<JavaExec>("ocrBenchmark") {
+    description = "Reads the pictures of a benchmark set."
+    val tests = kotlin.jvm().compilations.getByName("test")
+    classpath = files(tests.output.allOutputs, tests.runtimeDependencyFiles)
+    mainClass = "io.github.erstinn.kamomemo.core.ocr.OcrBenchmarkKt"
+    systemProperty("kamomemo.dictionary", packedDictionary.asFile.path)
+    systemProperty("kamomemo.ocr", ocrModels.asFile.path)
 }
 
 tasks.withType<KotlinNativeSimulatorTest>().configureEach {

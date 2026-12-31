@@ -51,3 +51,33 @@ private fun withMark(kana: Char, mark: Char): Char? = when (mark) {
     'ﾟ' -> if (kana in "ハヒフヘホ") kana + 2 else null
     else -> null
 }
+
+/**
+ * これは?(笑) -> これは？（笑）. Recognisers write these signs the Latin way; next to Japanese
+ * characters they are printed wide. A closing bracket looks like the one that was opened.
+ */
+fun String.widenPunctuation(): String {
+    if (none { it in NARROW_SIGNS || it == '.' }) return this
+    val dots = NARROW_DOTS.replace(this) { found -> if (getOrNull(found.range.first - 1).isJapanese()) "…" else found.value }
+    return dots.widenSigns()
+}
+
+private fun String.widenSigns(): String {
+    val out = StringBuilder(this)
+    val open = ArrayDeque<Boolean>()
+    forEachIndexed { i, c ->
+        if (c !in NARROW_SIGNS) return@forEachIndexed
+        val before = (i - 1 downTo 0).map(::get).firstOrNull { it != ' ' && it !in NARROW_SIGNS }
+        val after = (i + 1 until length).map(::get).firstOrNull { it != ' ' && it !in NARROW_SIGNS }
+        val wide = when (c) {
+            '(' -> (after.isJapanese() || before.isJapanese()).also(open::addLast)
+            ')' -> open.removeLastOrNull() ?: (before.isJapanese() || after.isJapanese())
+            else -> before.isJapanese()
+        }
+        if (wide) out[i] = c + ('！' - '!')
+    }
+    return out.toString()
+}
+
+private const val NARROW_SIGNS = "!?():"
+private val NARROW_DOTS = Regex("""\.{2,}""")

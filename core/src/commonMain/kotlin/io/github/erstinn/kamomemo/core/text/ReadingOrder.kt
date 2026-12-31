@@ -6,14 +6,19 @@ import kotlin.math.min
 /** For recognisers that only find lines: puts them into blocks, and the blocks in the order one reads them. */
 object ReadingOrder {
 
-    fun blocks(lines: List<OcrLine>): List<OcrBlock> {
+    fun blocks(lines: List<OcrLine>): List<OcrBlock> = order(groups(lines).map(::OcrBlock))
+
+    /** Lines that follow each other in one column, in no particular order of the columns. */
+    fun groups(lines: List<OcrLine>): List<List<OcrLine>> {
         val groups = mutableListOf<MutableList<OcrLine>>()
         for (line in lines.sortedBy { it.top }) {
             val above = groups.filter { continues(it.last(), line) }.minByOrNull { line.top - it.last().bottom }
             if (above != null) above += line else groups += mutableListOf(line)
         }
-        return order(groups.map(::Area)).map { OcrBlock(it.lines) }
+        return groups
     }
+
+    fun order(blocks: List<OcrBlock>): List<OcrBlock> = arrange(blocks.map(::Area)).map { it.block }
 
     private fun continues(above: OcrLine, line: OcrLine): Boolean {
         val size = min(above.height, line.height)
@@ -24,7 +29,8 @@ object ReadingOrder {
         return shared >= min(above.width, line.width) * 0.5
     }
 
-    private class Area(val lines: List<OcrLine>) {
+    private class Area(val block: OcrBlock) {
+        private val lines = block.lines
         val left = lines.minOf { it.left }
         val right = lines.maxOf { it.right }
         val top = lines.first().top
@@ -34,7 +40,7 @@ object ReadingOrder {
     }
 
     /** Columns from left to right, each from top to bottom; whatever spans several columns separates them. */
-    private fun order(areas: List<Area>): List<Area> {
+    private fun arrange(areas: List<Area>): List<Area> {
         fun comesBefore(a: Area, b: Area): Boolean {
             if (a.isAboveOrBelow(b)) return a.top < b.top
             if (a.left >= b.left) return false

@@ -44,8 +44,13 @@ data class OcrLine(
     }
 }
 
-/** A block as grouped by the recogniser. Its lines are in reading order. */
-data class OcrBlock(val lines: List<OcrLine>)
+/**
+ * A block as grouped by the recogniser. Its lines are in reading order.
+ *
+ * The lines of a vertical block are given as if the page were turned: left and right are where a
+ * line starts and ends, from top to bottom on the page, and top and bottom grow from right to left.
+ */
+data class OcrBlock(val lines: List<OcrLine>, val isVertical: Boolean = false)
 
 /** An upright box in the text's own direction. */
 data class OcrBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {

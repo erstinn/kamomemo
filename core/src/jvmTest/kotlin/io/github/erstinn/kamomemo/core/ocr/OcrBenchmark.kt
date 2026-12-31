@@ -1,0 +1,68 @@
+package io.github.erstinn.kamomemo.core.ocr
+
+import java.awt.image.BufferedImage
+import java.io.File
+import java.lang.management.ManagementFactory
+import java.util.Locale
+import javax.imageio.ImageIO
+import kotlin.system.measureNanoTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+
+/**
+ * Reads the pictures of a benchmark set with the code the phones run, and writes down what it read:
+ *
+ *     ./gradlew :core:ocrBenchmark --args="../benchmark/test out.json"
+ *
+ * tools/benchmark/score.py compares the results. The times are those of this computer.
+ */
+fun main(args: Array<String>) {
+    val folder = File(args[0])
+    val only = args.drop(2).toSet()
+    val reader = OcrModels.reader()
+    val results = folder.listFiles()!!.filter { it.extension in setOf("jpg", "png") && (only.isEmpty() || it.name in only) }.sorted().map { file ->
+        val picture = ImageSource(ImageIO.read(file))
+        var page: Page? = null
+        val nanos = measureNanoTime { page = runBlocking { reader.read(picture) } }
+        val lines = page!!.lines.joinToString(",") { line(it, false) } + page.furigana.joinToString("") { "," + line(it, true) }
+        """{"file": ${quoted(file.name)}, "text": ${quoted(page.text)}, "millis": ${nanos / 1_000_000}, "lines": [${lines.trim(',')}]}"""
+    }
+    File(args[1]).writeText(results.joinToString(",\n", "[", "]\n"))
+    println("${results.size} pictures, ${ManagementFactory.getRuntimeMXBean().uptime / 1000} s")
+}
+
+private fun line(line: TextLine, furigana: Boolean): String {
+    val corners = line.place.corners().joinToString(",") { (x, y) -> String.format(Locale.ROOT, "[%.0f,%.0f]", x, y) }
+    return """[${quoted(line.text)}, ${String.format(Locale.ROOT, "%.3f", line.sureness)}, [$corners], $furigana]"""
+}
+
+private fun quoted(text: String) = buildString {
+    append('"')
+    for (c in text) when {
+        c == '"' || c == '\\' -> append('\\').append(c)
+        c == '\n' -> append("\\n")
+        else -> append(c)
+    }
+    append('"')
+}
+
+class ImageSource(private val image: BufferedImage) : PixelSource {
+    override val width get() = image.width
+    override val height get() = image.height
+    override fun read(left: Int, top: Int, width: Int, height: Int) =
+        Pixels(width, height, image.getRGB(left, top, width, height, null, 0, width))
+}
+
+/** The networks that the app ships. */
+object OcrModels {
+    private val folder = File(System.getProperty("kamomemo.ocr"))
+
+    fun reader(): PageReader {
+        val cores = Runtime.getRuntime().availableProcessors()
+        return PageReader(
+            LineFinder(OnnxNetwork(File(folder, "detector.onnx").readBytes(), cores)),
+            LineReader(OnnxNetwork(File(folder, "reader.onnx").readBytes(), 1), File(folder, "characters.txt").readText()),
+            Dispatchers.Default,
+        )
+    }
+}
