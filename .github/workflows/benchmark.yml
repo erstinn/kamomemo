@@ -34,6 +34,7 @@ jobs:
           python3 tools/benchmark/fetch_real.py
           CHROMIUM=$(which google-chrome) python3 tools/benchmark/make_pages.py dev benchmark/dev
       - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - run: ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -PtestBuildType=release
       - name: Benchmark
         uses: reactivecircus/android-emulator-runner@v2
         with:

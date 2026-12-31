@@ -18,6 +18,14 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    buildTypes {
+        release {
+            // Like the debug build, so that either can be installed over the other without losing anything.
+            signingConfig = signingConfigs["debug"]
+        }
+    }
+    testBuildType = providers.gradleProperty("testBuildType").getOrElse("debug")
+
     buildFeatures {
         buildConfig = true
         compose = true

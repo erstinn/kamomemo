@@ -1,11 +1,12 @@
 package io.github.erstinn.kamomemo.core.ocr
 
+import io.github.erstinn.kamomemo.core.TestData
+import io.github.erstinn.kamomemo.core.correction.Corrector
 import java.awt.image.BufferedImage
 import java.io.File
 import java.lang.management.ManagementFactory
 import java.util.Locale
 import javax.imageio.ImageIO
-import kotlin.system.measureNanoTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
@@ -20,12 +21,16 @@ fun main(args: Array<String>) {
     val folder = File(args[0])
     val only = args.drop(2).toSet()
     val reader = OcrModels.reader()
+    val corrector = Corrector(TestData.tokenizer, TestData.dictionary)
     val results = folder.listFiles()!!.filter { it.extension in setOf("jpg", "png") && (only.isEmpty() || it.name in only) }.sorted().map { file ->
         val picture = ImageSource(ImageIO.read(file)).let { if (it.width * it.height > 16_000_000) LargeSource(it) else it }
-        var page: Page? = null
-        val nanos = measureNanoTime { page = runBlocking { reader.read(picture) } }
-        val lines = page!!.lines.joinToString(",") { line(it, false) } + page.furigana.joinToString("") { "," + line(it, true) }
-        """{"file": ${quoted(file.name)}, "text": ${quoted(page.text)}, "millis": ${nanos / 1_000_000}, "lines": [${lines.trim(',')}]}"""
+        val start = System.nanoTime()
+        val page = runBlocking { reader.read(picture) }
+        val corrected = corrector.correct(page)
+        val millis = (System.nanoTime() - start) / 1_000_000
+        val lines = page.lines.joinToString(",") { line(it, false) } + page.furigana.joinToString("") { "," + line(it, true) }
+        val corrections = corrected.corrections.joinToString(",") { quoted("${it.at}${it.read}${it.other}${if (it.isMadeIn(corrected.text)) "" else "?"}") }
+        """{"file": ${quoted(file.name)}, "text": ${quoted(corrected.text)}, "read": ${quoted(page.text)}, "corrections": [$corrections], "millis": $millis, "lines": [${lines.trim(',')}]}"""
     }
     File(args[1]).writeText(results.joinToString(",\n", "[", "]\n"))
     println("${results.size} pictures, ${ManagementFactory.getRuntimeMXBean().uptime / 1000} s")

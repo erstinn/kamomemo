@@ -4,18 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Debug
-import androidx.core.graphics.scale
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.android.gms.tasks.Tasks
-import com.google.mlkit.vision.common.InputImage
+import io.github.erstinn.kamomemo.data.Vocabulary
 import io.github.erstinn.kamomemo.ocr.JapaneseTextReader
 import io.github.erstinn.kamomemo.ocr.Pictures
 import java.io.File
 import java.io.FileNotFoundException
 import kotlin.concurrent.thread
-import kotlin.math.min
-import kotlin.math.sqrt
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,15 +20,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Reads the pictures in benchmark/ the way the app does and writes what it found to the app's own files,
- * for tools/benchmark/score.py. Only runs when asked to: -e benchmark true
+ * Reads the pictures in benchmark/ the way the app does and writes down what it found, for
+ * tools/benchmark/score.py. Only runs when asked to: -e benchmark true, and maybe -e sets test,real
  */
 @RunWith(AndroidJUnit4::class)
 class OcrBenchmark {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val pictures = instrumentation.context.assets
-    private val output = File(context.filesDir, "benchmark").apply { mkdirs() }
+    private val output = File(context.getExternalFilesDir(null), "benchmark").apply { mkdirs() }
+    private val sets = (InstrumentationRegistry.getArguments().getString("sets") ?: "test,real,dev").split(',')
 
     private fun forEachPicture(set: String, work: (String, File) -> JSONObject): JSONArray? {
         val truth = try {
@@ -51,14 +48,15 @@ class OcrBenchmark {
         return results
     }
 
-    private fun readEveryPicture(name: String, read: suspend (File) -> String) {
-        for (set in SETS) {
+    /** [read] gives the text of a picture as the app shows it, and as it was before corrections. */
+    private fun readEveryPicture(name: String, read: suspend (File) -> Pair<String, String>) {
+        for (set in sets) {
             val results = forEachPicture(set) { _, file ->
                 val memory = PeakMemory()
                 val start = System.nanoTime()
-                val text = runBlocking { read(file) }
+                val (text, uncorrected) = runBlocking { read(file) }
                 val millis = (System.nanoTime() - start) / 1_000_000
-                JSONObject().put("text", text).put("millis", millis).put("peakMb", memory.stop())
+                JSONObject().put("text", text).put("read", uncorrected).put("millis", millis).put("peakMb", memory.stop())
                     .put("nativeMb", Debug.getNativeHeapAllocatedSize() shr 20)
                     .put("javaMb", Runtime.getRuntime().run { totalMemory() - freeMemory() } shr 20)
             }
@@ -70,9 +68,16 @@ class OcrBenchmark {
     fun readsEveryPicture() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
         val reader = JapaneseTextReader(context)
+        val vocabulary = Vocabulary(context)
         // The app does this while it starts.
-        runBlocking { reader.warmUp() }
-        readEveryPicture("") { reader.read(Pictures.load(context.contentResolver, Uri.fromFile(it))).text }
+        runBlocking {
+            reader.warmUp()
+            vocabulary.warmUp()
+        }
+        readEveryPicture("") {
+            val page = reader.read(Pictures.load(context.contentResolver, Uri.fromFile(it)))
+            vocabulary.correct(page).text to page.text
+        }
     }
 
     /** The way the app read pictures up to version 1.1, on the same machine. */
@@ -86,36 +91,8 @@ class OcrBenchmark {
             BitmapFactory.decodeFile(file.path, size)
             var sample = 1
             while (size.outWidth.toLong() * size.outHeight / (sample * sample) > 12_000_000) sample *= 2
-            reader.read(checkNotNull(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })))
-        }
-    }
-
-    /** What ML Kit itself says, to try out on a computer what can be made of it. */
-    @Test
-    fun recordsWhatMlKitSees() {
-        assumeTrue(InstrumentationRegistry.getArguments().getString("benchmark") == "true")
-        val recognizer = mlKit()
-        for (set in SETS) {
-            val results = forEachPicture(set) { _, file ->
-                val whole = checkNotNull(BitmapFactory.decodeFile(file.path))
-                val factor = min(1.0, sqrt(12_000_000.0 / (whole.width.toLong() * whole.height)))
-                val bitmap = if (factor == 1.0) whole else whole.scale((whole.width * factor).toInt(), (whole.height * factor).toInt())
-                val text = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-                val lines = JSONArray()
-                text.textBlocks.forEachIndexed { index, block ->
-                    for (line in block.lines) {
-                        val symbols = JSONArray()
-                        line.elements.flatMap { it.symbols }.forEach { symbols.put(JSONArray(listOf(it.text, it.confidence))) }
-                        val corners = line.cornerPoints.orEmpty().flatMap { listOf(it.x / factor, it.y / factor) }
-                        lines.put(
-                            JSONObject().put("text", line.text).put("block", index).put("angle", line.angle)
-                                .put("confidence", line.confidence).put("corners", JSONArray(corners)).put("symbols", symbols),
-                        )
-                    }
-                }
-                JSONObject().put("text", text.text).put("lines", lines)
-            }
-            if (results != null) File(output, "$set-mlkit.json").writeText(results.toString())
+            val text = reader.read(checkNotNull(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })))
+            text to text
         }
     }
 
@@ -137,9 +114,5 @@ class OcrBenchmark {
             watcher.join()
             return peak
         }
-    }
-
-    private companion object {
-        val SETS = listOf("test", "real", "dev")
     }
 }

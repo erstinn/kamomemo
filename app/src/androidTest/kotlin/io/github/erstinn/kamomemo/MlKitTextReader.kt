@@ -21,21 +21,19 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /** Only the tests still bring ML Kit along, so it has to look for its parts in their package and not in the app's. */
-fun mlKit(): TextRecognizer {
+val mlKit: TextRecognizer by lazy {
     val tests = object : ContextWrapper(InstrumentationRegistry.getInstrumentation().context) {
         override fun getApplicationContext() = this
     }
     MlKit.initialize(tests)
-    return TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+    TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
 }
 
 /** What the app used up to version 1.1, to compare with. */
 class MlKitTextReader {
-    private val recognizer = mlKit()
-
     suspend fun read(picture: Bitmap): String {
         val result = suspendCancellableCoroutine { continuation ->
-            recognizer.process(InputImage.fromBitmap(picture, 0))
+            mlKit.process(InputImage.fromBitmap(picture, 0))
                 .addOnSuccessListener { continuation.resume(it) }
                 .addOnFailureListener { continuation.resumeWithException(it) }
         }

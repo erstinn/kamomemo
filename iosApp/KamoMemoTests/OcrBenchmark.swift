@@ -26,14 +26,19 @@ final class OcrBenchmark: XCTestCase {
 
     func testReadsEveryPicture() async throws {
         let reader = SwiftNetworksKt.JapaneseTextReader(swift: OnnxNetworks())
-        // Loading the networks is not part of reading a picture.
+        let data = try XCTUnwrap(Bundle.main.url(forResource: "ios-data", withExtension: nil))
+        let vocabulary = IosStorageKt.Vocabulary(folder: data)
+        // The app does this while it starts.
         try await reader.warmUp()
+        try await vocabulary.warmUp()
         try await forEachPicture("ios") { data in
             let memory = PeakMemory()
             let start = Date()
             let picture = try XCTUnwrap(Picture.companion.of(data: data))
-            let text = try await reader.read(picture: picture, orientation: .auto_) { _ in }.text
-            return ["text": text, "millis": Int(Date().timeIntervalSince(start) * 1000), "peakMb": memory.stop()]
+            let page = try await reader.read(picture: picture, orientation: .auto_) { _ in }
+            let text = try await vocabulary.correct(page: page).text
+            let millis = Int(Date().timeIntervalSince(start) * 1000)
+            return ["text": text, "read": page.text, "millis": millis, "peakMb": memory.stop()]
         }
     }
 
