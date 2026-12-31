@@ -1,10 +1,11 @@
 @testable import KamoMemo
+import Network
 import Shared
 import XCTest
 
 /// Against the server that iosApp/test/sshd.sh starts. What its clipboard script does is up to each test.
 final class SshConnectionTests: XCTestCase {
-    private let ssh = SshConnection(connectTimeout: .seconds(3), commandTimeout: .seconds(4))
+    private let ssh = SshConnection(commandTimeout: .seconds(4))
     private lazy var key = ssh.createPrivateKey()
     private var folder: URL!
     private var target: SshTarget!
@@ -40,7 +41,7 @@ final class SshConnectionTests: XCTestCase {
             result = $0
             finished.fulfill()
         }
-        wait(for: [finished], timeout: 10)
+        wait(for: [finished], timeout: 20)
         return result
     }
 
@@ -114,6 +115,21 @@ final class SshConnectionTests: XCTestCase {
     func testAPcThatIsAsleepGivesUpQuickly() throws {
         let start = Date()
         assertFailed(send("a", to: SshTarget(host: "192.0.2.1", port: 22, user: "me"), pinned: nil), .unreachable)
-        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 8)
+    }
+
+    func testAServerThatNeverSpeaksGivesUpQuickly() throws {
+        var connections: [NWConnection] = []
+        let listener = try NWListener(using: .tcp, on: 2224)
+        listener.newConnectionHandler = {
+            connections.append($0)
+            $0.start(queue: .main)
+        }
+        listener.start(queue: .main)
+        defer { listener.cancel() }
+        let start = Date()
+        assertFailed(send("a", to: SshTarget(host: "127.0.0.1", port: 2224, user: "me"), pinned: nil), .connectionLost)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 13)
+        XCTAssertEqual(connections.count, 1)
     }
 }

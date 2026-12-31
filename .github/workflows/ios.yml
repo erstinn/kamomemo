@@ -58,6 +58,8 @@ jobs:
           iosApp/test/sshd.sh "$RUNNER_TEMP/sshd"
           xcrun simctl bootstatus kamo -b > /dev/null
           xcrun simctl addmedia kamo iosApp/test/notice.png
+          # The first start of Photos can take longer than a test waits for it.
+          xcrun simctl launch kamo com.apple.mobileslideshow && sleep 30 && xcrun simctl terminate kamo com.apple.mobileslideshow || true
           export TEST_RUNNER_KAMOMEMO_SSHD="$RUNNER_TEMP/sshd" TEST_RUNNER_KAMOMEMO_USER="$USER" TEST_RUNNER_KAMOMEMO_SCREENSHOTS="$RUNNER_TEMP/screenshots"
           status=0
           xcodebuild test-without-building -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo \
