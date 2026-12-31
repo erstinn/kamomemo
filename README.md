@@ -50,7 +50,7 @@ simply open an app file, so a tool on the computer has to sign it with your Appl
 
 With a free Apple ID the app stops opening after 7 days. Install it again the same way to go on; your
 scans and settings stay, as long as you do not delete the app. SideStore, which iloader can install
-too, renews apps on the phone itself.
+too, renews the apps you install with it on the phone itself.
 
 On a Mac with Xcode you can also build it yourself:
 
