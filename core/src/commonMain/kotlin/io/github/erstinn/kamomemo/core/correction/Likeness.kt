@@ -1,7 +1,6 @@
 package io.github.erstinn.kamomemo.core.correction
 
 import io.github.erstinn.kamomemo.core.text.isHiragana
-import io.github.erstinn.kamomemo.core.text.isKanji
 import io.github.erstinn.kamomemo.core.text.toHiragana
 
 /** In what way two characters can be mistaken for each other. */
@@ -12,14 +11,8 @@ internal enum class Likeness {
     /** The same kana, apart from the small marks: は, ば and ぱ. */
     MARKS,
 
-    /** The same kana, large and small. */
-    SIZE,
-
-    /** Two kanji. There are thousands, and many are words by themselves. */
-    KANJI,
-
-    /** Kana and something else. */
-    KANA;
+    /** Anything else, such as two kanji. */
+    OTHER;
 
     companion object {
         private val twins: Map<Char, List<Char>> =
@@ -27,25 +20,19 @@ internal enum class Likeness {
                 .flatMap { listOf(it[0] to it[1], it[1] to it[0]) }
                 .groupBy({ it.first }, { it.second })
 
-        private val marked = pairs("かが きぎ くぐ けげ こご さざ しじ すず せぜ そぞ ただ ちぢ つづ てで とど はば ひび ふぶ へべ ほぼ はぱ ひぴ ふぷ へぺ ほぽ うゔ")
-        private val small = pairs("あぁ いぃ うぅ えぇ おぉ つっ やゃ ゆゅ よょ わゎ かゕ けゖ")
-
-        /** The second of each two, with the first one. */
-        private fun pairs(text: String) = text.split(' ').associate { it[1] to it[0] }
+        /** Those with marks, and what they are without them. */
+        private val marked =
+            "かが きぎ くぐ けげ こご さざ しじ すず せぜ そぞ ただ ちぢ つづ てで とど はば ひび ふぶ へべ ほぼ はぱ ひぴ ふぷ へぺ ほぽ うゔ"
+                .split(' ').associate { it[1] to it[0] }
 
         fun twinsOf(char: Char) = twins[char].orEmpty()
 
-        fun of(a: Char, b: Char): Likeness {
-            if (b in twinsOf(a)) return TWINS
-            if (a.isKanji() && b.isKanji()) return KANJI
-            if (a.isHiragana() != b.isHiragana()) return KANA
-            val x = a.toString().toHiragana()[0]
-            val y = b.toString().toHiragana()[0]
-            return when {
-                (marked[x] ?: x) == (marked[y] ?: y) -> MARKS
-                (small[x] ?: x) == (small[y] ?: y) -> SIZE
-                else -> KANA
-            }
+        fun of(a: Char, b: Char) = when {
+            b in twinsOf(a) -> TWINS
+            a.isHiragana() == b.isHiragana() && withoutMarks(a) == withoutMarks(b) -> MARKS
+            else -> OTHER
         }
+
+        private fun withoutMarks(char: Char) = char.toString().toHiragana()[0].let { marked[it] ?: it }
     }
 }

@@ -15,11 +15,13 @@ import kotlin.math.min
  * Finds characters that were taken for similar ones, such as the katakana タ in タ方, by the words
  * around them.
  *
- * It only ever puts one character in the place of one other, and only if the text recognition had
- * thought of it too, or if the two look the same in print. The sentence has to be a good deal
- * likelier that way, and there has to be a word that was not there before. So a name, slang or a
- * rare word stays as it was read. These limits were set with sentences that the networks had read
- * from pictures: of ten corrections, about nine are right.
+ * It only ever puts one character in the place of one other that looks nearly the same. The
+ * sentence has to be a good deal likelier that way, and there has to be a word that was not there
+ * before. So a name, slang or a rare word stays as it was read. What the text recognition had
+ * thought of besides, but which looks different, is only pointed out.
+ *
+ * These limits were set with sentences that the networks had read from pictures: of ten
+ * corrections, about nine are right.
  */
 class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictionary) {
 
@@ -74,8 +76,7 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         val isSure get() = when (doubt.likeness) {
             Likeness.TWINS -> gain > GOOD && (isNewWord || isDoubtful && isBetterPlaced) || isClear
             Likeness.MARKS -> gain > GOOD && isDoubtful && isNewWord || isClear
-            Likeness.KANA -> gain > GOOD && isDoubtful && isNewWord
-            Likeness.SIZE, Likeness.KANJI -> false
+            Likeness.OTHER -> false
         }
         val isLikely get() = gain > GOOD && doubt.share > 0.03f && isNewWord
 
