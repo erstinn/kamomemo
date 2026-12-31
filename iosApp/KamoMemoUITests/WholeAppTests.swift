@@ -45,13 +45,18 @@ final class WholeAppTests: XCTestCase {
         found.tap()
     }
 
+    /// Apple's photos say that they cannot be tapped, although a finger can.
+    private func tapAt(_ element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
     /// The newest picture in the photo picker, which belongs to another app.
     private func choosePicture() {
         tap("Choose a picture")
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30), app.debugDescription)
         screenshot("2-picker")
-        photo.tap()
+        tapAt(photo)
         waitFor("口座振替", 60)
     }
 
@@ -146,7 +151,7 @@ final class WholeAppTests: XCTestCase {
         photos.launch()
         for title in ["Continue", "Not Now"] where photos.buttons[title].waitForExistence(timeout: 5) { photos.buttons[title].tap() }
         let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).allElementsBoundByIndex.last
-        try XCTUnwrap(photo, photos.debugDescription).tap()
+        tapAt(try XCTUnwrap(photo, photos.debugDescription))
         let share = photos.buttons["Share"].firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 20), photos.debugDescription)
         share.tap()
