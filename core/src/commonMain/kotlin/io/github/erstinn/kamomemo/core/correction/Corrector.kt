@@ -36,7 +36,12 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         val corrections = ArrayList<Correction>()
         for (part in PART.findAll(text)) {
             val doubts = part.range.flatMap { doubtsAbout(part.value, it - part.range.first, read.getOrNull(it)) }.toMutableList()
+            doubts += doubtsAboutDots(part.value) { read.getOrNull(part.range.first + it) }
             var current = part.value
+            for (change in capitalsIn(current) { read.getOrNull(part.range.first + it) }) {
+                current = current.with(change)
+                corrections += Correction(part.range.first + change.at, change.read, change.other)
+            }
             fun best(isEnough: (Case) -> Boolean): Case? {
                 val cost = tokenizer.cost(current)
                 return doubts.map { Case(it, current, cost) }.filter(isEnough).maxByOrNull { it.gain }
@@ -46,18 +51,23 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
                 val sure = best { it.isSure }
                 val found = sure ?: best { it.isLikely } ?: break
                 if (sure != null) current = sure.after
-                corrections += found.doubt.places.map { Correction(part.range.first + it, found.doubt.read, found.doubt.other) }
-                doubts.removeAll { doubt -> doubt.places.any { it in found.doubt.places } }
+                corrections += found.doubt.changes.map { Correction(part.range.first + it.at, it.read, it.other) }
+                doubts.removeAll { doubt -> doubt.changes.any { it.at in found.doubt.places } }
             }
             out.setRange(part.range.first, part.range.last + 1, current)
         }
         return Result(out.toString(), corrections.sortedBy { it.at })
     }
 
-    /** [share] is how much the text recognition thought of the other character, compared with the one it chose. */
-    private class Doubt(val places: List<Int>, val read: Char, val other: Char, val share: Float) {
-        val likeness = Likeness.of(read, other)
+    private class Change(val at: Int, val read: Char, val other: Char)
+
+    /** [share] is how much the text recognition thought of the other characters, compared with those it chose. */
+    private class Doubt(val changes: List<Change>, val share: Float) {
+        val places = changes.map { it.at }
+        val likeness = Likeness.of(changes[0].read, changes[0].other)
     }
+
+    private fun shareOf(other: Char, read: ReadCharacter?) = read?.others?.firstOrNull { it.text == "$other" }?.let { it.sureness / read.sureness } ?: 0f
 
     private fun doubtsAbout(text: String, at: Int, read: ReadCharacter?): List<Doubt> {
         val char = text[at]
@@ -66,33 +76,59 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         val guesses = read?.others.orEmpty()
             .filter { it.text.length == 1 && it.text[0].isWritten() && it.text[0] != char }
             .associate { it.text[0] to it.sureness / read!!.sureness }
-        val single = (twins.associateWith { 0f } + guesses).map { (other, share) -> Doubt(listOf(at), char, other, share) }
+        val single = (twins.associateWith { 0f } + guesses).map { (other, share) -> Doubt(listOf(Change(at, char, other)), share) }
         // The same mistake can run through a whole word: コ一ヒ一.
         val repeated = twins.filter { it.isKatakana() }.mapNotNull { other ->
             val places = text.stretchAround(at) { it == char || it.isKatakana() }.filter { text[it] == char }
-            if (places.size > 1 && places[0] == at) Doubt(places, char, other, 0f) else null
+            if (places.size > 1 && places[0] == at) Doubt(places.map { Change(it, char, other) }, 0f) else null
         }
         return single + repeated
     }
 
+    /** Several of them in one word: プラックポックス. */
+    private fun doubtsAboutDots(text: String, read: (Int) -> ReadCharacter?): List<Doubt> = KATAKANA.findAll(text).toList().flatMap { word ->
+        val changes = word.range.mapNotNull { at ->
+            val other = Likeness.otherDots(text[at])
+            if (other != null && shareOf(other, read(at)) > SLIGHT) Change(at, text[at], other) else null
+        }
+        if (changes.size !in 2..4) return@flatMap emptyList()
+        (1 until (1 shl changes.size)).map { chosen -> changes.filterIndexed { i, _ -> chosen shr i and 1 == 1 } }
+            .filter { it.size > 1 }
+            .map { some -> Doubt(some, some.minOf { shareOf(it.other, read(it.at)) }) }
+    }
+
+    /** AI and Al look the same in most typefaces. Next to Fe or Cu, it is aluminium. */
+    private fun capitalsIn(text: String, read: (Int) -> ReadCharacter?): List<Change> {
+        val words = LATIN.findAll(text).toList()
+        if (words.any { it.value.length == 2 && it.value[0].isUpperCase() && it.value[1].isLowerCase() && it.value != "Al" }) return emptyList()
+        return words.filter { word -> word.value.any { it.isUpperCase() } && word.value.all { it.isUpperCase() || it == 'l' } }
+            .flatMap { word -> word.range.filter { text[it] == 'l' && shareOf('I', read(it)) > DOUBTFUL } }
+            .map { Change(it, 'l', 'I') }
+    }
+
+    private fun String.with(change: Change) = replaceRange(change.at, change.at + 1, change.other.toString())
+
     /** What speaks for one other character in a sentence. */
     private inner class Case(val doubt: Doubt, private val before: String, cost: Int) {
         private val at = doubt.places[0]
-        val after = doubt.places.fold(before) { text, place -> text.replaceRange(place, place + 1, doubt.other.toString()) }
+        val after = doubt.changes.fold(before) { text, change -> text.with(change) }
         val gain = cost - tokenizer.cost(after)
 
         val isSure get() = when (doubt.likeness) {
             Likeness.TWINS -> gain > GOOD && (isNewWord || isDoubtful && isBetterPlaced) || isClear
+            Likeness.DOTS -> gain > GOOD && (isDoubtful || doubt.share > SLIGHT && isLongKatakana) && isNewWord || isClear
             Likeness.MARKS -> gain > GOOD && isDoubtful && isNewWord || isClear
             Likeness.OTHER -> false
         }
         val isLikely get() = gain > GOOD && doubt.share > 0.03f && isNewWord
 
         /** The text recognition was not sure either. */
-        private val isDoubtful get() = doubt.share > 0.1f
-        private val isClear get() = gain > LARGE && doubt.share > 0.3f && isWord
-        private val isWord by lazy { isWordAt(after, at) }
-        private val isNewWord by lazy { isWord && !isWordAt(before, at) }
+        private val isDoubtful get() = doubt.share > DOUBTFUL
+        private val isClear get() = gain > LARGE && doubt.share > 0.3f && isNoShorterWord
+        private val isLongKatakana get() = before[at].isKatakana() && before.stretchAround(at) { it.isKatakana() }.count() > 3
+        private val word by lazy { wordAt(after, at) }
+        private val isNewWord by lazy { word > 0 && wordAt(before, at) == 0 }
+        private val isNoShorterWord by lazy { word > 0 && word >= wordAt(before, at) }
         private val isBetterPlaced get() = isOutOfPlace(before, at) && !isOutOfPlace(after, at)
     }
 
@@ -104,16 +140,19 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         return text[at].isKatakana() != (before.isKatakana() || text.getOrNull(at + 1).isKatakana())
     }
 
-    /** Whether the character belongs to a word. One character by itself always is one, so that counts for nothing. */
-    private fun isWordAt(text: String, at: Int): Boolean {
-        if (text[at].isKatakana()) return isMadeOfWords(text.substring(text.stretchAround(at) { it.isKatakana() }))
-        for (start in max(0, at - LONGEST + 2)..at) {
-            for (end in max(at + 1, start + 2)..min(text.length, start + LONGEST)) {
-                if (!text[end - 1].isWritten()) break
-                if (isWord(text.substring(start, end))) return true
+    /** The length of the longest word around the character. One character by itself always is one, so that counts for nothing. */
+    private fun wordAt(text: String, at: Int): Int {
+        // ハンバーグ as a whole, not just バー. But ピリ辛 is a word as well.
+        val whole = if (text[at].isKatakana()) text.stretchAround(at) { it.isKatakana() } else at..at
+        if (whole.all { text[it] == 'ー' }) return 0
+        var longest = if (text[at].isKatakana() && isMadeOfWords(text.substring(whole))) whole.count() else 0
+        for (start in max(0, at - LONGEST + 2)..whole.first) {
+            for (end in max(whole.last + 1, start + max(2, longest + 1))..min(text.length, start + LONGEST)) {
+                if (!text.substring(start, end).all { it.isWritten() }) break
+                if (isWord(text.substring(start, end))) longest = end - start
             }
         }
-        return false
+        return longest
     }
 
     /** Katakana words are often joined together. */
@@ -141,9 +180,16 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         const val GOOD = 2000
         const val LARGE = 5000
 
+        const val DOUBTFUL = 0.1f
+
+        /** Between two dots and a ring, even that much means that they were hard to see. */
+        const val SLIGHT = 0.003f
+
         /** The longest word to look for. */
         const val LONGEST = 10
 
+        val KATAKANA = Regex("[ァ-ヴー]{4,}")
+        val LATIN = Regex("[A-Za-z0-9]+")
         val PART = Regex("""[^。、！？\n]+[。、！？]?""")
 
         fun Char.isWritten() = isHiragana() || isKatakana() || isKanji()

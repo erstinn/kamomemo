@@ -73,6 +73,25 @@ class CorrectorTest {
     }
 
     @Test
+    fun `for two dots or a ring a little doubt is enough`() {
+        assertEquals("バイアスがある。", correct("パイアスがある。", 0 to Guess("バ", 0.01f)).text)
+        assertEquals("ブラックボックスになる。", correct("プラックポックスになる。", 0 to Guess("ブ", 0.005f), 4 to Guess("ボ", 0.2f)).text)
+        // Without any, it is a name. And a missing mark is easier to see.
+        assertEquals("パイアスがある。", correct("パイアスがある。").text)
+        assertEquals("ガノンが来た。", correct("ガノンが来た。", 0 to Guess("カ", 0.02f)).text)
+        assertEquals("ピリ辛のコーン", correct("ピリ辛のコーン", 0 to Guess("ビ", 0.5f)).text)
+    }
+
+    @Test
+    fun `AI is not aluminium`() {
+        assertEquals("生成AIの課題", correct("生成Alの課題", 3 to Guess("I", 0.3f)).text)
+        assertEquals("AIとITの話", correct("AlとlTの話", 1 to Guess("I", 0.3f), 3 to Guess("I", 0.6f)).text)
+        assertEquals("AlとFeを混ぜる。", correct("AlとFeを混ぜる。", 1 to Guess("I", 0.3f)).text)
+        assertEquals("Alice in Wonderland", correct("Alice in Wonderland", 1 to Guess("I", 0.3f)).text)
+        assertEquals("生成Alの課題", correct("生成Alの課題").text)
+    }
+
+    @Test
     fun `characters that do not look alike are only pointed out`() {
         val result = correct("本の返却は気送営による。", 7 to Guess("管", 0.3f))
         assertEquals("本の返却は気送営による。", result.text)
@@ -87,12 +106,12 @@ class CorrectorTest {
     }
 
     @Test
-    fun `whatever is corrected, the text that was read can be had back`() {
+    fun `the text that was read can always be had back`() {
         val random = Random(1)
         val signs = "夕タ口ロ力カ工エ二ニ一ー八ハへヘべベりリ人入日曰てマは方に家車場学校。、\n aア"
         var made = 0
         repeat(400) {
-            val read = String(CharArray(random.nextInt(1, 40)) { signs.random(random) })
+            val read = List(random.nextInt(1, 40)) { signs.random(random) }.joinToString("")
             val others = List(random.nextInt(8)) { random.nextInt(read.length) to Guess(signs.random(random).toString(), random.nextFloat() * 0.8f) }
             val result = correct(read, *others.toTypedArray())
             val (inText, pointedOut) = result.corrections.partition { it.isMadeIn(result.text) }
