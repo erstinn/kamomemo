@@ -142,7 +142,7 @@ class PageReader(
         }
         val ways = listOf(2 to totalWith(true, true), 1 to totalWith(true, false), 3 to totalWith(false, true))
         val (quarters, best) = ways.maxBy { it.second }
-        if (best > totalWith(false, false) * BETTER) quarters else 0
+        if (best > totalWith(false, false) + BETTER) quarters else 0
     }
 
     /** The end of a line can be found a second time by itself. */
@@ -216,7 +216,9 @@ class PageReader(
         const val SAMPLE = 3
         const val TELLING = 3
         const val CLEAR = 0.85
-        const val BETTER = 1.05
+
+        /** How many more letters have to make sense. In patterns and blurred print a few always do, by chance. */
+        const val BETTER = 5.5
 
         /** How far the print is from the middle of a rule at least, in pixels of a strip. */
         const val RULE = 3

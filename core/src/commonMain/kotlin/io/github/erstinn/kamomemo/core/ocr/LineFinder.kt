@@ -24,13 +24,32 @@ class LineFinder(private val network: Network) {
         val longest = max(picture.width, picture.height)
         val scale = min(1f, FIRST_LOOK.toFloat() / longest)
         val lines = find(picture, scale, onTile)
-        if (scale == 1f || lines.isEmpty()) return lines
-        // Small print, and the picture has more to show.
-        val sizes = lines.map { it.thickness * scale }.sorted()
-        val small = sizes[sizes.size / 4]
-        if (small >= SMALL_PRINT) return lines
-        val closer = min(min(1f, scale * COMFORTABLE / small), CLOSEST_LOOK.toFloat() / longest)
-        return if (closer < scale * 1.2f) lines else find(picture, closer, onTile)
+        val small = lines.filter { it.thickness * scale < SMALL_PRINT && !it.isFurigana(lines) }
+        if (small.size < max(FEW, lines.size / 8)) return lines
+        val closer = minOf(LARGEST, COMFORTABLE / small.map { it.thickness }.average().toFloat(), CLOSEST_LOOK.toFloat() / longest)
+        return if (closer < scale * 1.2f) lines else together(lines, find(picture, closer, onTile))
+    }
+
+    /** They are always small, and nobody misses them. */
+    private fun Slab.isFurigana(lines: List<Slab>) =
+        lines.any { it.thickness > thickness * 1.5f && it.length > length && it.sized(it.length, it.thickness + thickness * 2).covers(this) }
+
+    /**
+     * From far away, several lines of small print can look like one thick line. From close by, large letters
+     * fall apart, and the numbers in a table seem to form columns. So of all the lines that were found in one
+     * place the longest counts, unless it is really several lines next to each other.
+     */
+    private fun together(first: List<Slab>, closer: List<Slab>): List<Slab> {
+        val found = first.filter { !it.isMadeOf(closer) }.map { it to it.length * 1.15f } + closer.filter { !it.isMadeOf(first) }.map { it to it.length }
+        val out = ArrayList<Slab>()
+        for ((line, _) in found.sortedByDescending { it.second }) if (line.shareWithin(out) < 0.5f) out += line
+        return out
+    }
+
+    /** Whether there are lines in this one's place that are thinner or run across it. */
+    private fun Slab.isMadeOf(others: List<Slab>): Boolean {
+        val parts = others.filter { (it.thickness < thickness * 0.65f || it.length > it.thickness * 1.25f && abs(cos(it.angle - angle)) < 0.5f) && covers(it) }
+        return parts.size > 1 && shareWithin(parts) > 0.25f
     }
 
     private fun find(picture: PixelSource, scale: Float, onTile: () -> Unit): List<Slab> {
@@ -69,12 +88,18 @@ class LineFinder(private val network: Network) {
     private companion object {
         const val FIRST_LOOK = 1280
         const val CLOSEST_LOOK = 2560
+
+        /** Nothing is gained by blowing up a picture further. */
+        const val LARGEST = 2f
         const val TILE = 1280
         const val OVERLAP = 160
         const val LIGHT_CELL = 32
         const val DIM = 90f
-        const val SMALL_PRINT = 15f
-        const val COMFORTABLE = 24f
+        const val SMALL_PRINT = 18f
+        const val COMFORTABLE = 27f
+
+        /** So many lines of small print are worth a second look. */
+        const val FEW = 4
         val MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
         val SPREAD = floatArrayOf(0.229f, 0.224f, 0.225f)
     }

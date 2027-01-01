@@ -46,6 +46,15 @@ class RulesTest {
     }
 
     @Test
+    fun `one that ends with the print of the last line is a rule too`() {
+        assertRuleAt(148.5f, rules { x, y -> if (x in 198..199 && y < 72) 60 else null })
+        assertRuleAt(148.5f, rules { x, y -> if (x in 198..199 && y >= 48) 60 else null })
+        assertRuleAt(148.5f, rules { x, y -> if (x == (if (y < 60) 199 else 198) && y < 72) 60 else null })
+        // It has to go on beyond the next line, which a long stroke does not.
+        assertEquals(emptyList(), rules { x, y -> if (x in 198..199 && y in 30..71) 60 else null })
+    }
+
+    @Test
     fun `the edge of a box is one as well`() = assertRuleAt(149f, rules { x, y -> 180.takeIf { x in 199..211 || x > 211 && y !in 48..71 } })
 
     @Test

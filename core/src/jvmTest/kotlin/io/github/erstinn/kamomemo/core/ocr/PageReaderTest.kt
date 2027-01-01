@@ -61,6 +61,37 @@ class PageReaderTest {
     }
 
     @Test
+    fun `a few letters that make sense the wrong way up turn no photo`() = runTest(timeout = 1.minutes) {
+        val notice = open("h-notice.jpg")
+        val line = Strip.cut(notice, reader.read(notice).lines.first { it.characters.size == 10 }.place)
+        // On paper that gets darker from top to bottom.
+        val width = line.width + 80
+        val picture = PixelsSource(Pixels(width, 160, IntArray(width * 160) { i ->
+            val x = i % width - 40
+            val y = i / width
+            val light = if (x in 0 until line.width && y - 64 in 0 until Strip.HEIGHT) Light.brightness(line.pixels.colors[(y - 64) * line.width + x]) else Light.brightness(line.pixels.colors[0])
+            (light * (1 - y / 320f)).toInt() * 0x010101
+        }))
+
+        /** What the page says if the network sees nothing in an upright line, and [letters] in one that stands on its head. */
+        suspend fun read(letters: String): String {
+            val seen = Network { input, _ ->
+                val isUpright = input.take(3 * 256).average() > input.slice(21 * 256 until 24 * 256).average()
+                val steps = if (isUpright) 1 else letters.length + 1
+                listOf(
+                    FloatArray(steps * 5) { if (it % 5 == 0 && it / 5 < steps - 1) it / 5 + 1f else 0f },
+                    FloatArray(steps * 5) { 0.95f },
+                    FloatArray(steps * 32) { if (it % 32 == it / 32 * 32 / steps + 1) 1f else 0f },
+                )
+            }
+            val second = SecondOpinion(letters) { Network { _, _ -> listOf(FloatArray(6), FloatArray(6)) } }
+            return PageReader(OcrModels.finder(), LineReader(seen, letters), second, Dispatchers.Default).read(picture).text
+        }
+        assertEquals("", read("かもめ"))
+        assertEquals("いろはにほへとちりぬ", read("いろはにほへとちりぬ"))
+    }
+
+    @Test
     fun `the wrong direction in the settings does no harm where the page is clear`() = runTest(timeout = 1.minutes) {
         for (name in listOf("h-notice.jpg", "novel-photo.jpg", "v-multi-notice.jpg")) {
             val page = reader.read(open(name))

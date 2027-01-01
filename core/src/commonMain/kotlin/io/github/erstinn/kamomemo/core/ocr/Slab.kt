@@ -79,19 +79,26 @@ class Slab(
         Slab(x - across * sin(angle), y + across * cos(angle), length, thickness * share, angle, bend)
 
     /** Whether most of [other] is within this box. */
-    fun covers(other: Slab): Boolean {
+    fun covers(other: Slab) = other.shareWithin(listOf(this)) > 0.6f
+
+    /** How much of this line is within any of [others], from 0 to 1. */
+    fun shareWithin(others: List<Slab>): Float {
         val steps = 6
         var inside = 0
         for (i in 0 until steps) for (j in 0 until steps) {
-            val u = ((i + 0.5f) / steps - 0.5f) * other.length
-            val v = ((j + 0.5f) / steps - 0.5f) * other.thickness
-            val dx = other.x + u * cos(other.angle) - v * sin(other.angle) - x
-            val dy = other.y + u * sin(other.angle) + v * cos(other.angle) - y
-            val along = dx * cos(angle) + dy * sin(angle)
-            val across = dy * cos(angle) - dx * sin(angle) - bendAt(along + length / 2)
-            if (abs(along) < length / 2 && abs(across) < thickness / 2) inside++
+            val u = ((i + 0.5f) / steps - 0.5f) * length
+            val v = ((j + 0.5f) / steps - 0.5f) * thickness + bendAt(u + length / 2)
+            val px = x + u * cos(angle) - v * sin(angle)
+            val py = y + u * sin(angle) + v * cos(angle)
+            if (others.any { it.holds(px, py) }) inside++
         }
-        return inside > steps * steps * 6 / 10
+        return inside.toFloat() / (steps * steps)
+    }
+
+    private fun holds(px: Float, py: Float): Boolean {
+        val along = (px - x) * cos(angle) + (py - y) * sin(angle)
+        val across = (py - y) * cos(angle) - (px - x) * sin(angle) - bendAt(along + length / 2)
+        return abs(along) < length / 2 && abs(across) < thickness / 2
     }
 
     /** The upright box around it, bends included: left, top, right, bottom. */

@@ -72,6 +72,7 @@ object Tables {
     private fun cells(group: List<OcrLine>, all: List<List<OcrLine>>): List<Cell> {
         // Often only the longer texts next to it show how far apart lines are.
         val usual = all.filter { it.size > 1 && it.first().top < group.last().bottom && it.last().bottom > group.first().top && it[0].height in group[0].height * 3 / 4..group[0].height * 5 / 4 }
+            .filter { lines -> lines.count { it.width > it.height * SENTENCE } * 2 > lines.size }
             .minOfOrNull { lines -> lines.zipWithNext { a, b -> b.top - a.bottom }.sorted().let { it[it.size / 4] } } ?: 0
         val out = ArrayList<Cell>()
         for (paragraph in LineJoiner.paragraphs(group)) {
@@ -177,5 +178,8 @@ object Tables {
 
     /** The most room between two rows, compared with the size of the print. */
     private const val GAP = 3
+
+    /** How many characters long most lines of a text are. */
+    private const val SENTENCE = 6
     private val NUMBER = Regex("""(?<=^\D?)\d{1,2}(?!\d)""")
 }
