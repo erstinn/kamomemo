@@ -29,7 +29,7 @@ class OcrBenchmark {
     private val context = instrumentation.targetContext
     private val pictures = instrumentation.context.assets
     private val output = File(context.getExternalFilesDir(null), "benchmark").apply { mkdirs() }
-    private val sets = (InstrumentationRegistry.getArguments().getString("sets") ?: "unseen,layouts,test,real,dev").split(',')
+    private val sets = (InstrumentationRegistry.getArguments().getString("sets") ?: "unseen,layouts,test,real,photos,dev").split(',')
 
     private fun forEachPicture(set: String, work: (String, File) -> JSONObject): JSONArray? {
         val truth = try {

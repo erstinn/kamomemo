@@ -58,7 +58,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Get the real pictures
         run: |
-          pip install --quiet rapidfuzz
+          pip install --quiet rapidfuzz numpy
           python3 tools/benchmark/fetch_real.py
       - run: ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest -PtestBuildType=release
       - name: Benchmark
@@ -118,5 +118,5 @@ jobs:
       - name: Scores
         if: always()
         run: |
-          python3 -m venv "$RUNNER_TEMP/venv" && . "$RUNNER_TEMP/venv/bin/activate" && pip install --quiet rapidfuzz
+          python3 -m venv "$RUNNER_TEMP/venv" && . "$RUNNER_TEMP/venv/bin/activate" && pip install --quiet rapidfuzz numpy
           tools/benchmark/report.sh build/benchmark/ios

@@ -3,7 +3,7 @@
 set -eu
 folder=$1
 here=$(dirname "$0")
-for set in unseen layouts test real dev; do
+for set in unseen layouts test real photos dev; do
   results=$(ls "$folder"/*"$set".json "$folder"/"$set"-*.json 2>/dev/null | sort -u || true)
   [ -n "$results" ] && [ -f "benchmark/$set/truth.json" ] || continue
   echo "== $set"

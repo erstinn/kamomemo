@@ -4,7 +4,7 @@
     python3 tools/benchmark/score.py benchmark/test before.json after.json
 
 A result file is a list of {"file", "text", "millis", "peakMb"}; the text has one paragraph per line, as the
-app stores it. Needs: pip install rapidfuzz
+app stores it. Needs: pip install rapidfuzz numpy
 """
 import json
 import re
@@ -13,6 +13,7 @@ import unicodedata
 from collections import defaultdict
 from pathlib import Path
 
+import numpy as np
 from rapidfuzz.distance import Levenshtein
 
 CLOSING = "」』）)】〕〉》”\"’"
@@ -25,7 +26,7 @@ def normal(text):
     # Printed the same, or nearly so, and recognisers choose either.
     text = re.sub(r"[‐‑–—―─ー−-]+", "ー", text)
     text = re.sub(r"[.・･]{2,}|…+", "…", text)
-    text = text.translate(str.maketrans("〜~,.:;“”〝〟`´", "～～、。:;\"\"\"\"''"))
+    text = text.translate(str.maketrans("〜~,.:;“”〝〟`´〇◯•●", "～～、。:;\"\"\"\"''○○・・"))
     return re.sub(r"\s+", "", text)
 
 
@@ -79,6 +80,21 @@ def place(piece, text):
     return best and best[1]
 
 
+def misread(truth, got):
+    """How many characters are missing or wrong if the paragraphs may come in any order."""
+    letters = np.array([ord(c) for c in got] or [0])
+    steps = np.arange(len(letters) + 1)
+    total = 0
+    for paragraph in filter(None, map(normal, truth.split("\n"))):
+        # The fewest edits between the paragraph and any stretch of what was read.
+        row = np.zeros_like(steps)
+        for c in paragraph:
+            changed = np.minimum(row[:-1] + (letters != ord(c)), row[1:] + 1)
+            row = np.minimum.accumulate(np.concatenate([[row[0] + 1], changed]) - steps) + steps
+        total += min(int(row.min()), len(paragraph))
+    return total
+
+
 def score(truth, result):
     want, got = normal(truth), normal(result)
     edits = Levenshtein.editops(want, got)
@@ -94,6 +110,7 @@ def score(truth, result):
         missing=sum(e.tag == "delete" for e in edits),
         wrong=sum(e.tag == "replace" for e in edits),
         extra=sum(e.tag == "insert" for e in edits),
+        misread=misread(truth, got),
         pieces=len(runs),
         pieces_found=len(there),
         pairs=max(len(runs) - 1, 0),
@@ -148,6 +165,7 @@ def main():
         ("Missing %", lambda t: 100 * t["missing"] / t["chars"]),
         ("Wrong %", lambda t: 100 * t["wrong"] / t["chars"]),
         ("Extra %", lambda t: 100 * t["extra"] / t["chars"]),
+        ("Misread, order aside %", lambda t: 100 * t["misread"] / t["chars"]),
         ("Text found %", lambda t: 100 * t["pieces_found"] / t["pieces"]),
         ("In order %", lambda t: 100 * t["pairs_ordered"] / max(t["pairs"], 1)),
         ("Sentences exact %", lambda t: 100 * t["sentences_exact"] / t["sentences"]),
@@ -158,11 +176,12 @@ def main():
     print("| All pictures | " + " | ".join(columns) + " |\n|---|" + "---:|" * len(columns))
     for label, f in measures:
         print(f"| {label} | " + " | ".join(f"{f(t['all']):.1f}" if t["all"]["pages"] else "–" for t in totals) + " |")
-    print("\n| CER % | pictures | " + " | ".join(columns) + " |\n|---|---:|" + "---:|" * len(columns))
     groups = dict.fromkeys(g for t in totals for g in t)
-    for group in sorted(groups, key=lambda g: (g == "all", g.startswith(("direction", "kind")), g)):
-        n = int(max(t[group]["pages"] for t in totals))
-        print(f"| {group} | {n} | " + " | ".join(f"{measures[0][1](t[group]):.1f}" if t[group]["pages"] else "–" for t in totals) + " |")
+    for label, f in (m for m in measures if m[0] in ("CER %", "Misread, order aside %")):
+        print(f"\n| {label} | pictures | " + " | ".join(columns) + " |\n|---|---:|" + "---:|" * len(columns))
+        for group in sorted(groups, key=lambda g: (g == "all", g.startswith(("direction", "kind")), g)):
+            n = int(max(t[group]["pages"] for t in totals))
+            print(f"| {group} | {n} | " + " | ".join(f"{f(t[group]):.1f}" if t[group]["pages"] else "–" for t in totals) + " |")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ final class OcrBenchmark: XCTestCase {
 
     private func forEachPicture(_ name: String, _ work: (Data) async throws -> [String: Any]) async throws {
         guard let folder = ProcessInfo.processInfo.environment["KAMOMEMO_BENCHMARK"] else { throw XCTSkip("Not asked for") }
-        for set in ["unseen", "layouts", "test", "real"] {
+        for set in ["unseen", "layouts", "test", "real", "photos"] {
             let pictures = URL(fileURLWithPath: folder).appendingPathComponent(set)
             guard let truth = try? Data(contentsOf: pictures.appendingPathComponent("truth.json")) else { continue }
             var results: [[String: Any]] = []
