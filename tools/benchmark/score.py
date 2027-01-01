@@ -118,6 +118,8 @@ def score(truth, result):
         sentences=len(expected),
         sentences_exact=sum(s in found for s in expected),
         sentences_close=sum(any(Levenshtein.normalized_distance(s, f) <= .1 for f in found) for s in expected),
+        # Most recognisers leave it to others to put the lines of a sentence together.
+        sentences_unbroken=sum(s in got for s in expected),
     )
 
 
@@ -170,6 +172,7 @@ def main():
         ("In order %", lambda t: 100 * t["pairs_ordered"] / max(t["pairs"], 1)),
         ("Sentences exact %", lambda t: 100 * t["sentences_exact"] / t["sentences"]),
         ("Sentences ≤10% off %", lambda t: 100 * t["sentences_close"] / t["sentences"]),
+        ("Sentences exact, line breaks aside %", lambda t: 100 * t["sentences_unbroken"] / t["sentences"]),
         ("ms per picture", lambda t: t["millis"] / t["pages"]),
         ("Peak MB", lambda t: t["peakMb"]),
     ]

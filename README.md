@@ -129,8 +129,8 @@ How it is kept safe:
    screens rather than books, so the two rarely make the same mistake. What both think possible counts most, and
    where they see nothing alike, there is usually nothing to read.
 4. If the longest lines make more sense turned around, the photo was taken the wrong way up and is read again.
-5. The places of the lines tell what is a column, a text box, a speech bubble or furigana, what comes first,
-   and which lines are one paragraph.
+5. The places of the lines tell what is a column, a text box, a speech bubble or furigana, and what comes first.
+   Lines are put together where they meet in the middle of a sentence. The labels on a sign or a package stay apart.
 6. Look-alikes are tried in the place of doubtful characters. One is put in if the dictionary then finds a
    word that was not there before and the sentence becomes much likelier. Words are never added or reworded.
 
