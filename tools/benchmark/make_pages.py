@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
@@ -27,7 +28,7 @@ from playwright.sync_api import sync_playwright
 from texts import TEXTS
 
 FONTS = {
-    # Free fonts from Google Fonts, at a fixed version.
+    # Free fonts from Google Fonts.
     "mincho": "ofl/shipporimincho/ShipporiMincho-Regular.ttf",
     "mincho2": "ofl/zenoldmincho/ZenOldMincho-Regular.ttf",
     "bizmincho": "ofl/bizudpmincho/BIZUDPMincho-Regular.ttf",
@@ -36,13 +37,19 @@ FONTS = {
     "bizgothic": "ofl/bizudpgothic/BIZUDPGothic-Regular.ttf",
     "antique": "ofl/zenantique/ZenAntique-Regular.ttf",
     "klee": "ofl/kleeone/KleeOne-Regular.ttf",
+    "notoserif": "ofl/notoserifjp/NotoSerifJP[wght].ttf",
+    "notosans": "ofl/notosansjp/NotoSansJP[wght].ttf",
+    "kaisei": "ofl/kaiseiopti/KaiseiOpti-Regular.ttf",
+    "rounded": "ofl/mplusrounded1c/MPLUSRounded1c-Regular.ttf",
+    "kiwi": "ofl/kiwimaru/KiwiMaru-Regular.ttf",
 }
 FONT_SOURCE = "https://raw.githubusercontent.com/google/fonts/main/"
 
-# The two sets do not share fonts for the body text either.
+# The sets do not share fonts for the body text either.
 STYLE = {
     "test": dict(serif="mincho", serif2="bizmincho", sans="gothic", sans2="bizgothic", hand="klee", seed=1),
     "dev": dict(serif="mincho2", serif2="mincho", sans="bizgothic", sans2="gothic", hand="klee", seed=2),
+    "unseen": dict(serif="notoserif", serif2="kaisei", sans="notosans", sans2="rounded", hand="kiwi", seed=3),
 }
 
 RUBY = re.compile(r"(?:｜([^《]+)|([一-龯々]+))《([^》]+)》")
@@ -226,7 +233,7 @@ def fonts(folder):
     for name, path in FONTS.items():
         file = folder / Path(path).name
         if not file.exists():
-            with urllib.request.urlopen(FONT_SOURCE + path) as response:
+            with urllib.request.urlopen(FONT_SOURCE + urllib.parse.quote(path)) as response:
                 file.write_bytes(response.read())
         rules.append(f"@font-face{{font-family:{name};src:url('{file.resolve().as_uri()}')}}")
     return "".join(rules)

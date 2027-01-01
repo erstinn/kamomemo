@@ -15,3 +15,8 @@ __pycache__/
 iosApp/*.xcodeproj/
 iosApp/KamoMemo/Info.plist
 *.ipa
+
+# Made by tools/benchmark/make_pages.py and make_layouts.py
+benchmark/dev/
+benchmark/unseen/
+benchmark/layouts/
