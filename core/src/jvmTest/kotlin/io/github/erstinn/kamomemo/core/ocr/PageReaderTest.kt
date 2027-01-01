@@ -3,6 +3,7 @@ package io.github.erstinn.kamomemo.core.ocr
 import io.github.erstinn.kamomemo.core.text.SentenceSplitter
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import kotlin.math.min
 import kotlin.random.Random
@@ -12,6 +13,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.test.runTest
@@ -99,6 +101,32 @@ class PageReaderTest {
         }
         assertEquals("${line.text}\n${line.text}", reader.read(twice(ruled = true)).text)
         assertEquals(1, reader.read(twice(ruled = false)).lines.size)
+    }
+
+    @Test
+    fun `furigana are not worth a second look, other small print is`() = runTest(timeout = 1.minutes) {
+        val notice = open("h-notice.jpg")
+        val line = Strip.cut(notice, reader.read(notice).lines.first { it.characters.size in 6..20 }.place)
+        val large = PixelsSource(line.pixels).resized(line.width * 5 / 2, Strip.HEIGHT * 5 / 2)
+        val width = large.width + 80
+        val picture = PixelsSource(Pixels(width, 160, IntArray(width * 160) { i ->
+            val x = i % width - 40
+            val y = i / width
+            if (x in 0 until line.width && y - 24 in 0 until Strip.HEIGHT) line.pixels.colors[(y - 24) * line.width + x]
+            else if (x in 0 until large.width && y - 56 in 0 until large.height) large.colors[(y - 56) * large.width + x]
+            else line.pixels.colors[0]
+        }))
+
+        /** How many lines the second network is asked about if the first one sees only this character, and is not sure of it. */
+        suspend fun asked(character: String): Int {
+            val seen = Network { _, _ -> listOf(FloatArray(20) { if (it % 5 == 0 && it < 15) 1f else 0f }, FloatArray(20) { 0.7f }, FloatArray(4 * 32) { if (it % 32 == it / 32 * 10 + 5) 1f else 0f }) }
+            val asked = AtomicInteger()
+            val second = SecondOpinion(character) { Network { _, _ -> listOf(FloatArray(6), FloatArray(6)).also { asked.incrementAndGet() } } }
+            PageReader(OcrModels.finder(), LineReader(seen, character), second, Dispatchers.Default).read(picture)
+            return asked.get()
+        }
+        assertEquals(1, asked("き"))
+        assertEquals(2, asked("今"))
     }
 
     @Test

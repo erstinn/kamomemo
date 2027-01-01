@@ -28,6 +28,7 @@ class CorrectorTest {
             "エ場で働いている。" to "工場で働いている。",
             "ニ階に上がる。" to "二階に上がる。",
             "もうー度言ってください。" to "もう一度言ってください。",
+            "駅へー人で行った。" to "駅へ一人で行った。",
             // Kanji for katakana.
             "夕クシーを呼ぶ。" to "タクシーを呼ぶ。",
             "口シア語を習う。" to "ロシア語を習う。",
@@ -70,6 +71,14 @@ class CorrectorTest {
         assertEquals("昼にハンバークを食べた。", correct("昼にハンバークを食べた。").text)
         assertEquals("学校へ行く。", correct("学校ヘ行く。", 2 to Guess("へ", 0.2f)).text)
         assertEquals("学校ヘ行く。", correct("学校ヘ行く。").text)
+    }
+
+    @Test
+    fun `a long word is one even if only JMdict has it`() {
+        assertEquals("塩らーめん", correct("塩ら一めん", 2 to Guess("ー", 0.3f)).text)
+        // The network had no doubt, or the word is so short that it means nothing.
+        assertEquals("塩ら一めん", correct("塩ら一めん").text)
+        assertEquals("それは一つ", correct("それは一つ", 3 to Guess("ー", 0.3f)).text)
     }
 
     @Test

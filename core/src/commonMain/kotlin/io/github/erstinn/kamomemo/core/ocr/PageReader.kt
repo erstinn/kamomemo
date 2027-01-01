@@ -1,5 +1,6 @@
 package io.github.erstinn.kamomemo.core.ocr
 
+import io.github.erstinn.kamomemo.core.text.isKana
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -20,7 +21,12 @@ import kotlinx.coroutines.withContext
  * It finds the lines, cuts each one out of the full picture and reads it, and then works out the
  * order. Lines are read on several threads at once; [threads] says on which.
  */
-class PageReader(private val finder: LineFinder, private val reader: LineReader, private val threads: CoroutineDispatcher) {
+class PageReader(
+    private val finder: LineFinder,
+    private val reader: LineReader,
+    private val second: SecondOpinion,
+    private val threads: CoroutineDispatcher,
+) {
 
     private val upright = Upright(reader)
 
@@ -100,7 +106,9 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
             if (LineReader.sureness(best) >= SURE || place.length > place.thickness * longest || isFurigana()) break
             best = LineReader.better(best, reader.read(Strip.cut(source, fitted.narrowed(0f, share)), tightly = true))
         }
-        return upright.completed(best, source, fitted, strip)
+        val line = upright.completed(best, source, fitted, strip)
+        // Small print above a large number looks like furigana too, but those are never anything but kana.
+        return if (isFurigana() && line.all { it.text.isKana() }) line else second.on(line, source, fitted)
     }
 
     /**

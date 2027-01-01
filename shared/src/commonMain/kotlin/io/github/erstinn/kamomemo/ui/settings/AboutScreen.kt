@@ -50,7 +50,8 @@ fun AboutScreen(version: String, dictionaryDate: String?, onBack: () -> Unit) {
                     "CC BY 4.0" to "https://creativecommons.org/licenses/by/4.0/",
                 )
                 Credit(
-                    "Another one, PP-OCRv6 by the PaddlePaddle authors (Apache License 2.0), finds the lines. It was converted by OnnxOCR.",
+                    "Two others, from PP-OCRv6 by the PaddlePaddle authors (Apache License 2.0), find the lines and help with " +
+                        "what is hard to read. They were converted by OnnxOCR, and the second was made smaller for this app.",
                     "PaddleOCR" to "https://github.com/PaddlePaddle/PaddleOCR",
                     "OnnxOCR" to "https://github.com/jingsongliujing/OnnxOCR",
                 )

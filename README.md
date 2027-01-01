@@ -21,7 +21,7 @@ Good to know:
   correction back with a tap. It also shows characters that may be wrong.
 - It is made for print. Neat handwriting can work, but sound effects in manga and ornamental lettering
   often do not.
-- Android and the iPhone read with the same two small neural networks, which are part of the app.
+- Android and the iPhone read with the same three small neural networks, which are part of the app.
   Nothing leaves the phone except what you copy to your computer.
 - The first scan after an install takes longer, because the dictionary is unpacked once.
 
@@ -125,10 +125,13 @@ How it is kept safe:
    print in both directions. From a photo of more than 16 megapixels, small print is cut out at full size.
    A line that is hard to read is read once more without the shadows on it, and a short one also from closer
    by. The surest reading counts.
-3. If the longest lines make more sense turned around, the photo was taken the wrong way up and is read again.
-4. The places of the lines tell what is a column, a text box, a speech bubble or furigana, what comes first,
+3. If a character is still in doubt, a third network reads the line as well. It has learned signs, packages and
+   screens rather than books, so the two rarely make the same mistake. What both think possible counts most, and
+   where they see nothing alike, there is usually nothing to read.
+4. If the longest lines make more sense turned around, the photo was taken the wrong way up and is read again.
+5. The places of the lines tell what is a column, a text box, a speech bubble or furigana, what comes first,
    and which lines are one paragraph.
-5. Look-alikes are tried in the place of doubtful characters. One is put in if the dictionary then finds a
+6. Look-alikes are tried in the place of doubtful characters. One is put in if the dictionary then finds a
    word that was not there before and the sentence becomes much likelier. Words are never added or reworded.
 
 [benchmark](benchmark/README.md) has the test pictures and what was measured with them.
@@ -183,9 +186,11 @@ again after a change, as [benchmark](benchmark/README.md) explains.
 - The network that reads lines comes from [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) by the National
   Diet Library of Japan (CC BY 4.0). It was changed: it stops at the end of a line, checks once instead of ten
   times, stores its weights in 8 bits and tells its second choices
-- The network that finds lines is [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR) tiny by PaddlePaddle
-  (Apache License 2.0), taken from [OnnxOCR](https://github.com/jingsongliujing/OnnxOCR)
-- [ONNX Runtime](https://github.com/microsoft/onnxruntime) by Microsoft (MIT) runs both
+- The networks that find lines and give the second opinion are [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR)
+  tiny and small by PaddlePaddle (Apache License 2.0), taken from
+  [OnnxOCR](https://github.com/jingsongliujing/OnnxOCR). The latter was changed: it knows only the characters of
+  Japanese print, stores its weights in 8 bits and tells its second choices
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime) by Microsoft (MIT) runs all three
 - [Kuromoji](https://github.com/atilika/kuromoji) with IPADIC, [JSch](https://github.com/mwiede/jsch),
   [Bouncy Castle](https://www.bouncycastle.org/), [SwiftNIO SSH](https://github.com/apple/swift-nio-ssh)
   and the Rounded M+ font

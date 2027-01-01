@@ -67,12 +67,12 @@ class LargeSource(private val picture: PixelSource) : PixelSource by picture {
 object OcrModels {
     private val folder = File(System.getProperty("kamomemo.ocr"))
 
-    fun reader(): PageReader {
-        val cores = Runtime.getRuntime().availableProcessors()
-        return PageReader(
-            LineFinder(OnnxNetwork(File(folder, "detector.onnx").readBytes(), cores)),
-            LineReader(OnnxNetwork(File(folder, "reader.onnx").readBytes(), 1), File(folder, "characters.txt").readText()),
-            Dispatchers.Default,
-        )
-    }
+    fun finder() = LineFinder(OnnxNetwork(File(folder, "detector.onnx").readBytes(), Runtime.getRuntime().availableProcessors()))
+
+    fun reader() = PageReader(
+        finder(),
+        LineReader(OnnxNetwork(File(folder, "reader.onnx").readBytes(), 1), File(folder, "characters.txt").readText()),
+        SecondOpinion(File(folder, "second-characters.txt").readText()) { OnnxNetwork(File(folder, "second-reader.onnx").readBytes(), 1) },
+        Dispatchers.Default,
+    )
 }

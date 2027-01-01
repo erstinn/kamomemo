@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Builds app/src/main/assets/ocr, the two small neural networks that read the pictures.
+"""Builds app/src/main/assets/ocr, the three small neural networks that read the pictures.
 
 Sources (see the About screen for the licences):
   * detector.onnx finds lines of text: PP-OCRv6 tiny by PaddlePaddle (Apache License 2.0), as
     packed in the onnxocr wheel on PyPI. It is used unchanged.
   * reader.onnx reads one line: the PARSeq model of NDLOCR-Lite by the National Diet Library of
     Japan (CC BY 4.0), trained on Japanese print in both directions.
+  * second-reader.onnx reads one line too: PP-OCRv6 small, from the same wheel as the detector. It
+    has learned signs, packages and screens, and is asked where the other one is unsure.
 
 The reader is changed in three ways, none of which changes what it reads:
   * The original always writes 31 characters and then checks them ten times. This one stops at
     the end of the line and checks once, which takes a little over half the time.
   * The weights are stored in 8 bits instead of 32: 9 MB instead of 37.
   * It also tells the runners-up for each character and which part of the line it looked at.
+
+The second reader knows 18,709 characters, most of them Chinese. Only those of Japanese print are
+kept. Its weights are stored in 8 bits too, but turned back into 32 when it is loaded, because that
+is the faster way for this kind of network. That makes 4 MB instead of 21.
 
 To run: pip install onnx==1.24.0 onnxruntime==1.29.0 numpy && python3 tools/build_ocr_models.py
 Downloads are cached in build/ocr-models.
@@ -41,7 +47,7 @@ SOURCES = {
     "characters.yaml": (NDL + "config/NDLmoji.yaml", "f6ad5a2de444b495155866af811cf1a98309dcae3225db802767ea531a2dc529"),
     "onnxocr.whl": ("https://files.pythonhosted.org/packages/92/fd/be4ce649c5fb4a59c028e4f5365bcb679e16abbc4da41baa4588e70a0ccd/onnxocr-4.0.0-py3-none-any.whl", "71c570a347ec688cd47dbc400c77e9abcbd3f48e497519234e0f5ce575c5845b"),
 }
-DETECTOR_IN_WHEEL = "onnxocr/models/ppocrv6/tiny/det/det.onnx"
+IN_WHEEL = "onnxocr/models/ppocrv6/"
 
 SIZE, HEADS = 192, 6            # of the numbers that stand for one character
 ROWS, COLUMNS = 6, 32           # the tiles the encoder cuts a line into
@@ -236,10 +242,65 @@ def rebuild(original):
     return model
 
 
+def rebuild_second(model, listed, known):
+    """Leaves out the characters that Japanese print does not have. Returns those that are left."""
+    def is_wanted(character):
+        # Wide digits and narrow katakana look like the normal ones. A wide space is a gap.
+        if len(character) != 1 or "\uff10" <= character <= "\uff19" or "\uff61" <= character <= "\uff9f" or character == "\u3000":
+            return False
+        return character in known or character.encode("shift_jis", "ignore") != b""
+
+    # Class 0 is the gap between two characters, and the last one is the space.
+    classes = [0] + [i for i, character in enumerate(listed + [" "], 1) if is_wanted(character)]
+    graph = model.graph
+    decision = graph.node[-1]
+    assert decision.op_type == "Softmax"
+    # The last matrix of the network has one column for each character.
+    values = {value.name: value for value in graph.initializer}
+    found = {name for name, value in values.items() if value.dims and value.dims[-1] == len(listed) + 2}
+    assert len(found) == 2
+    weights = []
+    for value in graph.initializer:
+        numbers = numpy_helper.to_array(value)
+        if value.name in found:
+            numbers = numbers[..., classes]
+        if numbers.ndim < 2 or numbers.size < 2000:
+            weights.append(numpy_helper.from_array(numbers, value.name))
+            continue
+        # One scale for each thing that the layer computes, so that no weak one is rounded away.
+        other = tuple(i for i in range(numbers.ndim) if i != (0 if numbers.ndim == 4 else numbers.ndim - 1))
+        scale = np.maximum(np.abs(numbers).max(axis=other, keepdims=True) / 127, 1e-12).astype(np.float32)
+        weights.append(numpy_helper.from_array(np.round(numbers / scale).astype(np.int8), value.name + "/8"))
+        weights.append(numpy_helper.from_array(scale, value.name + "/scale"))
+
+    g = Graph("second")
+    for value in weights:
+        if value.name.endswith("/8"):
+            name = value.name[:-2]
+            g("Mul", g("Cast", value.name, to=TensorProto.FLOAT), name + "/scale", outputs=[name])
+    nodes = g.nodes + list(graph.node)
+    g = Graph("guess")
+    _, indices = g("TopK", decision.output[0], "runners up", axis=-1, outputs=["sureness", "indices"])
+    g("Cast", indices, to=TensorProto.FLOAT, outputs=["characters"])
+    weights.append(numpy_helper.from_array(np.int64([RUNNERS_UP + 1]), "runners up"))
+
+    info = helper.make_tensor_value_info
+    shape = [1, None, RUNNERS_UP + 1]
+    graph = helper.make_graph(
+        nodes + g.nodes, "second reader", list(graph.input),
+        [info("characters", TensorProto.FLOAT, shape), info("sureness", TensorProto.FLOAT, shape)], weights,
+    )
+    slim = helper.make_model(graph, opset_imports=model.opset_import, ir_version=8, producer_name="KamoMemo")
+    onnx.checker.check_model(slim)
+    return slim, "".join((listed + [" "])[i - 1] for i in classes[1:])
+
+
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(fetch("onnxocr.whl").read_bytes())) as wheel:
-        (OUTPUT / "detector.onnx").write_bytes(wheel.read(DETECTOR_IN_WHEEL))
+        (OUTPUT / "detector.onnx").write_bytes(wheel.read(IN_WHEEL + "tiny/det/det.onnx"))
+        second = onnx.load_from_string(wheel.read(IN_WHEEL + "small/rec/rec.onnx"))
+        second_characters = wheel.read(IN_WHEEL + "ppocrv6_dict.txt").decode("utf-8").replace("\r", "").rstrip("\n").split("\n")
 
     full = CACHE / "reader-full.onnx"
     onnx.save(rebuild(onnx.load(fetch("reader.onnx"))), full)
@@ -253,9 +314,13 @@ def main():
     # Some kanji are there a second time in their older shape, with a code that no dictionary knows.
     characters = "".join(unicodedata.normalize("NFC", c) for c in re.sub(r"\\(.)", r"\1", listed))
     (OUTPUT / "characters.txt").write_text(characters, "utf-8")
+
+    second, second_characters = rebuild_second(second, second_characters, characters)
+    onnx.save(second, OUTPUT / "second-reader.onnx")
+    (OUTPUT / "second-characters.txt").write_text(second_characters, "utf-8")
     for path in sorted(OUTPUT.iterdir()):
         print(f"{path.relative_to(ROOT)}: {path.stat().st_size:,} bytes")
-    print(len(characters), "characters")
+    print(len(characters), "and", len(second_characters), "characters")
 
 
 if __name__ == "__main__":

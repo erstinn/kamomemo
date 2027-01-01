@@ -157,11 +157,15 @@ final class WholeAppTests: XCTestCase {
         waitFor("Hello, little duck!", 60)
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
-        for title in ["Continue", "Not Now"] where photos.buttons[title].waitForExistence(timeout: 5) { photos.buttons[title].tap() }
-        let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).allElementsBoundByIndex.last
-        tapAt(try XCTUnwrap(photo, photos.debugDescription))
         let share = photos.buttons["Share"].firstMatch
-        XCTAssertTrue(share.waitForExistence(timeout: 20), photos.debugDescription)
+        // While Photos is still starting, it ignores taps.
+        for _ in 1...4 where !share.exists {
+            for title in ["Continue", "Not Now"] where photos.buttons[title].waitForExistence(timeout: 5) { photos.buttons[title].tap() }
+            let photo = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).allElementsBoundByIndex.last
+            tapAt(try XCTUnwrap(photo, photos.debugDescription))
+            _ = share.waitForExistence(timeout: 15)
+        }
+        XCTAssertTrue(share.exists, photos.debugDescription)
         share.tap()
         let entry = element("KamoMemo", in: photos)
         if !entry.waitForExistence(timeout: 20) {

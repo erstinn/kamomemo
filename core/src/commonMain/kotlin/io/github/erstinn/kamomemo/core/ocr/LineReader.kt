@@ -21,20 +21,28 @@ data class ReadCharacter(
 
 data class Guess(val text: String, val sureness: Float)
 
+/** The characters that a network knows, from the file that came with it. */
+internal fun alphabet(characters: String): List<String> = buildList {
+    var i = 0
+    while (i < characters.length) {
+        val size = if (characters[i].isHighSurrogate()) 2 else 1
+        add(
+            when (val character = characters.substring(i, i + size)) {
+                // In Japan the backslash has always been printed as a yen sign.
+                "\\", "￥" -> "¥"
+                "〜" -> "～"
+                else -> character
+            },
+        )
+        i += size
+    }
+}
+
 /** Reads single lines, horizontal and vertical ones alike. */
 class LineReader(private val network: Network, characters: String) {
 
     /** The network answers with numbers. 0 is the end of the line. */
-    private val characters: List<String> = buildList {
-        var i = 0
-        while (i < characters.length) {
-            val size = if (characters[i].isHighSurrogate()) 2 else 1
-            val character = characters.substring(i, i + size)
-            // In Japan the backslash has always been printed as a yen sign.
-            add(if (character == "\\" || character == "￥") "¥" else character)
-            i += size
-        }
-    }
+    private val characters = alphabet(characters)
 
     /**
      * [tightly] leaves out the empty paper at both ends. Around one or two characters it is as wide as they

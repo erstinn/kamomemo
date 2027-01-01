@@ -7,6 +7,7 @@ import io.github.erstinn.kamomemo.core.text.hasKanji
 import io.github.erstinn.kamomemo.core.text.isHiragana
 import io.github.erstinn.kamomemo.core.text.isKanji
 import io.github.erstinn.kamomemo.core.text.isKatakana
+import io.github.erstinn.kamomemo.core.text.twin
 import io.github.erstinn.kamomemo.core.vocab.Tokenizer
 import kotlin.math.max
 import kotlin.math.min
@@ -72,7 +73,7 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
     private fun doubtsAbout(text: String, at: Int, read: ReadCharacter?): List<Doubt> {
         val char = text[at]
         if (!char.isWritten()) return emptyList()
-        val twins = Likeness.twinsOf(char)
+        val twins = listOfNotNull(char.twin())
         val guesses = read?.others.orEmpty()
             .filter { it.text.length == 1 && it.text[0].isWritten() && it.text[0] != char }
             .associate { it.text[0] to it.sureness / read!!.sureness }
@@ -115,7 +116,7 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         val gain = cost - tokenizer.cost(after)
 
         val isSure get() = when (doubt.likeness) {
-            Likeness.TWINS -> gain > GOOD && (isNewWord || isDoubtful && isBetterPlaced) || isClear
+            Likeness.TWINS -> gain > GOOD && (isNewWord || isDoubtful && isBetterPlaced) || isClear || isDoubtful && isNewLongWord
             Likeness.DOTS -> gain > GOOD && (isDoubtful || doubt.share > SLIGHT && isLongKatakana) && isNewWord || isClear
             Likeness.MARKS -> gain > GOOD && isDoubtful && isNewWord || isClear
             Likeness.OTHER -> false
@@ -128,6 +129,9 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         private val isLongKatakana get() = before[at].isKatakana() && before.stretchAround(at) { it.isKatakana() }.count() > 3
         private val word by lazy { wordAt(after, at) }
         private val isNewWord by lazy { word > 0 && wordAt(before, at) == 0 }
+
+        /** To the tokenizer らーめん is nonsense, but JMdict has it. */
+        private val isNewLongWord get() = word >= LONG && isNewWord
         private val isNoShorterWord by lazy { word > 0 && word >= wordAt(before, at) }
         private val isBetterPlaced get() = isOutOfPlace(before, at) && !isOutOfPlace(after, at)
     }
@@ -144,7 +148,6 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
     private fun wordAt(text: String, at: Int): Int {
         // ハンバーグ as a whole, not just バー. But ピリ辛 is a word as well.
         val whole = if (text[at].isKatakana()) text.stretchAround(at) { it.isKatakana() } else at..at
-        if (whole.all { text[it] == 'ー' }) return 0
         var longest = if (text[at].isKatakana() && isMadeOfWords(text.substring(whole))) whole.count() else 0
         for (start in max(0, at - LONGEST + 2)..whole.first) {
             for (end in max(whole.last + 1, start + max(2, longest + 1))..min(text.length, start + LONGEST)) {
@@ -152,7 +155,8 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
                 if (isWord(text.substring(start, end))) longest = end - start
             }
         }
-        return longest
+        // らーめん is a word, but among hiragana there is always something like ねー to be found.
+        return if (longest < LONG && whole.all { text[it] == 'ー' }) 0 else longest
     }
 
     /** Katakana words are often joined together. */
@@ -185,8 +189,9 @@ class Corrector(private val tokenizer: Tokenizer, private val dictionary: Dictio
         /** Between two dots and a ring, even that much means that they were hard to see. */
         const val SLIGHT = 0.003f
 
-        /** The longest word to look for. */
+        /** The longest word to look for, and what does not come about by chance. */
         const val LONGEST = 10
+        const val LONG = 4
 
         val KATAKANA = Regex("[ァ-ヴー]{4,}")
         val LATIN = Regex("[A-Za-z0-9]+")

@@ -6,6 +6,7 @@ import io.github.erstinn.kamomemo.core.ocr.Network
 import io.github.erstinn.kamomemo.core.ocr.Orientation
 import io.github.erstinn.kamomemo.core.ocr.Page
 import io.github.erstinn.kamomemo.core.ocr.PageReader
+import io.github.erstinn.kamomemo.core.ocr.SecondOpinion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -36,6 +37,7 @@ class JapaneseTextReader(files: OcrFiles, cores: Int) : TextReader {
         PageReader(
             LineFinder(files.network("detector.onnx", threads)),
             LineReader(files.network("reader.onnx", 1), files.text("characters.txt")),
+            SecondOpinion(files.text("second-characters.txt")) { files.network("second-reader.onnx", 1) },
             Dispatchers.Default.limitedParallelism(threads),
         )
     }

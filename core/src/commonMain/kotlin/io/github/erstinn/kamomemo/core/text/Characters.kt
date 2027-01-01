@@ -11,6 +11,13 @@ fun Char?.isKanji() = this != null &&
 fun Char?.isJapanese() = this != null &&
     (isHiragana() || isKatakana() || isKanji() || this in '\u3000'..'\u303F' || this == '・' || this in '\uFF01'..'\uFF9F' && !isFullWidthAlphanumeric())
 
+/** Pairs that look the same in most typefaces. */
+private val TWINS = "夕タ 口ロ 力カ 工エ 二ニ 一ー 八ハ 卜ト へヘ べベ ぺペ りリ 匕ヒ 又ヌ 厶ム 三ミ 才オ 千チ".split(' ')
+    .flatMap { listOf(it[0] to it[1], it[1] to it[0]) }.toMap()
+
+/** タ for 夕 and 夕 for タ. Only the words around them tell which of the two is meant. */
+fun Char.twin(): Char? = TWINS[this]
+
 private fun Char.isFullWidthAlphanumeric() = this in '０'..'９' || this in 'Ａ'..'Ｚ' || this in 'ａ'..'ｚ'
 
 fun String.hasKanji() = any { it.isKanji() }

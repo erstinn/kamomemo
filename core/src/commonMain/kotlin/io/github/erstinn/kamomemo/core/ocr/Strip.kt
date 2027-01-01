@@ -141,8 +141,11 @@ class Strip(val pixels: Pixels) {
         private const val WASTEFUL = 0.75f
         private const val PRINT = 0.25f
 
-        fun cut(picture: PixelSource, line: Slab): Strip {
-            val step = line.thickness / HEIGHT
+        fun cut(picture: PixelSource, line: Slab) = Strip(pixels(picture, line, HEIGHT))
+
+        /** The same in any [height]. */
+        fun pixels(picture: PixelSource, line: Slab, height: Int): Pixels {
+            val step = line.thickness / height
             val width = max(4, (line.length / step).roundToInt())
             val c = cos(line.angle)
             val s = sin(line.angle)
@@ -160,8 +163,8 @@ class Strip(val pixels: Pixels) {
 
             // Average as many samples as there are pixels, so that thin strokes do not fall between them.
             val samples = ceil(step).toInt().coerceIn(1, 16)
-            val out = IntArray(width * HEIGHT)
-            for (row in 0 until HEIGHT) for (column in 0 until width) {
+            val out = IntArray(width * height)
+            for (row in 0 until height) for (column in 0 until width) {
                 var red = 0f
                 var green = 0f
                 var blue = 0f
@@ -192,7 +195,7 @@ class Strip(val pixels: Pixels) {
                 val n = (samples * samples).toFloat()
                 out[row * width + column] = color(red / n, green / n, blue / n)
             }
-            return Strip(Pixels(width, HEIGHT, out))
+            return Pixels(width, height, out)
         }
     }
 }
