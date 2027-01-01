@@ -88,6 +88,11 @@ class PageLayoutTest {
     }
 
     @Test
+    fun `the upper one of two speech bubbles comes first`() {
+        assertEquals("もう遅い\nどこへ行く", read(column("もう遅い", 200, 100), column("どこへ行く", 600, 600)).text)
+    }
+
+    @Test
     fun `a speech bubble is one sentence and bubbles stay apart`() {
         val page = read(
             column("お前が", 800, 100), column("犯人だった", 750, 100), column("とは！", 700, 100),
@@ -105,6 +110,18 @@ class PageLayoutTest {
         val across = read(row("ふりこみ", 80, 76, size = 20), row("振込の手数料はお客様のご負担となります。", 80, 100))
         assertEquals("振込の手数料はお客様のご負担となります。", across.text)
         assertEquals(listOf("ふりこみ"), across.furigana.map { it.text })
+    }
+
+    @Test
+    fun `a column of kana beside kanji with furigana belongs to the text`() {
+        fun box(text: String, left: Int, top: Int, width: Int, height: Int) =
+            TextLine(Slab(left + width / 2f, top + height / 2f, height.toFloat(), width.toFloat(), quarter), column(text, 0, 0).characters)
+        // In a speech bubble. The box around 無理 takes in its furigana, so it is much wider than the one around もう.
+        assertEquals("もう無理…", read(box("もう", 727, 604, 35, 90), box("無理…", 661, 598, 61, 142)).text)
+        // Furigana stay furigana when they are spread out over their kanji.
+        val spread = read(box("だめ", 743, 610, 20, 54), box("駄目だ", 700, 604, 44, 112))
+        assertEquals("駄目だ", spread.text)
+        assertEquals(listOf("だめ"), spread.furigana.map { it.text })
     }
 
     @Test
@@ -138,6 +155,25 @@ class PageLayoutTest {
             row("左の段の二行目で終わります。", 0, 160), row("右の段の二行目で終わります。", 640, 160),
         )
         assertEquals("左の段の一行目はここまで続き左の段の二行目で終わります。\n右の段の一行目はここまで続き右の段の二行目で終わります。", page.text)
+    }
+
+    @Test
+    fun `boxes in a grid are read row by row and columns are not`() {
+        fun page(haveBorders: Boolean) = listOf(
+            row("年末の休館", 100, 100), row("年末は三日間お休みします。", 100, 150),
+            row("駐車場", 800, 100), row("車は裏の空き地にどうぞ。", 800, 150),
+            row("落とし物", 100, 250), row("財布は受付にあります。", 100, 300),
+            row("喫茶室", 800, 250), row("今月は改装中です。", 800, 300),
+        ).map { TextLine(it.place, it.characters, startsAtRule = haveBorders) }
+        val (first, second, third, fourth) = page(true).chunked(2) { (title, text) -> title.text + "\n" + text.text }
+        assertEquals(listOf(first, second, third, fourth).joinToString("\n"), PageLayout.arrange(page(haveBorders = true)).text)
+        assertEquals(listOf(first, third, second, fourth).joinToString("\n"), PageLayout.arrange(page(haveBorders = false)).text)
+    }
+
+    @Test
+    fun `small print does not decide how a page is read`() {
+        val notes = Array(4) { row("注意：この欄の数字は昨年度のものです。", 700, 700 + it * 40, size = 14) }
+        assertTrue(read(*novel, *notes).isVertical)
     }
 
     @Test

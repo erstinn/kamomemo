@@ -43,7 +43,7 @@ class PixelsTest {
     }
 
     @Test
-    fun `photos are upright, however the camera stored them`() {
+    fun `photos are upright however the camera stored them`() {
         val stored = picture(5, 3) { x, y -> 10 * y + x }
         for (quarters in 0..3) for (mirrored in listOf(false, true)) {
             var expected = stored.rows()

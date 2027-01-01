@@ -89,6 +89,23 @@ class LineJoinerTest {
     }
 
     @Test
+    fun `the text of a cell neither goes on in the next one nor began before it`() {
+        val above = block("この製品は直射日光を避けて冷暗所に", "保存しておくことをお勧めいたします", top = 100)
+        val below = block("開封したあとは必ず冷蔵庫に入れてか", "らお早めに", top = 220)
+        val first = "この製品は直射日光を避けて冷暗所に保存しておくことをお勧めいたします"
+        val second = "開封したあとは必ず冷蔵庫に入れてからお早めに"
+        assertEquals(first + second, LineJoiner.join(listOf(above, below)))
+        assertEquals("$first\n$second", LineJoiner.join(listOf(above.copy(isCell = true), below.copy(isCell = true))))
+        assertEquals("$first\n$second", LineJoiner.join(listOf(above.copy(isCell = true), below)))
+    }
+
+    @Test
+    fun `whoever answers begins a new line`() {
+        val text = LineJoiner.join(listOf(block("「どこまで行っても同じ道が続いてい」", "「だから地図を持って行こうと言った」", "　二人は顔を見合わせて笑いながら歩い", "た。")))
+        assertEquals("「どこまで行っても同じ道が続いてい」\n「だから地図を持って行こうと言った」\n二人は顔を見合わせて笑いながら歩いた。", text)
+    }
+
+    @Test
     fun `numbered and bulleted lists stay separate`() {
         val text = LineJoiner.join(
             listOf(block("1. 本人確認書類を用意してください", "2. 申込書に必要事項を記入します", "・印鑑も必要になります")),

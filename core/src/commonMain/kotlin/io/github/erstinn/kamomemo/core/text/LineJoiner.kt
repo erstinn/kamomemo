@@ -14,8 +14,16 @@ import kotlin.math.min
  */
 object LineJoiner {
 
+    /** The lines of one column, by paragraph. */
+    fun paragraphs(lines: List<OcrLine>): List<List<OcrLine>> {
+        val column = Column.of(OcrBlock(lines))
+        val out = mutableListOf(mutableListOf(lines.first()))
+        for ((line, next) in lines.zipWithNext()) if (isWrapped(line, next, column, true)) out.last() += next else out += mutableListOf(next)
+        return out
+    }
+
     fun join(blocks: List<OcrBlock>): String {
-        val groups = blocks.map { block -> OcrBlock(block.lines.filter { it.text.isNotBlank() }, block.isVertical) }.filter { it.lines.isNotEmpty() }
+        val groups = blocks.map { block -> block.copy(lines = block.lines.filter { it.text.isNotBlank() }) }.filter { it.lines.isNotEmpty() }
         val out = StringBuilder()
         var previous: OcrLine? = null
         var previousColumn: Column? = null
@@ -28,9 +36,10 @@ object LineJoiner {
                 if (before != null && beforeColumn != null) {
                     // The recogniser sometimes cuts one paragraph into several blocks.
                     val sameBlock = beforeColumn === column
+                    val isApart = !sameBlock && (block.isCell || beforeColumn.isCell)
                     val shared = if (sameBlock) column else beforeColumn.mergedWith(column)
-                    val goesOn = shared != null && isWrapped(before, line, shared, sameBlock) ||
-                        i == 0 && goesOnInNextColumn(before, beforeColumn, line, column)
+                    val goesOn = sameBlock && block.isOneName || !isApart && (shared != null && isWrapped(before, line, shared, sameBlock) ||
+                        i == 0 && goesOnInNextColumn(before, beforeColumn, line, column))
                     if (goesOn) {
                         appendWrapped(out, line.text)
                     } else {
@@ -61,6 +70,8 @@ object LineJoiner {
         if (max(line.height, next.height) > min(line.height, next.height) * 1.5) return false
         // The next line starts a new, indented paragraph.
         if (next.left - column.left > size * 0.7 && next.left - line.left > size * 0.7) return false
+        // Someone has finished speaking.
+        if (text.last() in "」』" && (nextText[0] in "「『" || next.left - column.left > size * 0.5)) return false
 
         // Nobody ends a sentence on を or 、 even when there is room left on the line.
         if (text.last() in NEVER_LAST || nextText.first() in NEVER_FIRST) return true
@@ -88,7 +99,7 @@ object LineJoiner {
         return !endsSentence(line.text.trim()) && !startsNewItem(next.text.trim())
     }
 
-    private fun endsSentence(text: String) = text.trimEnd('」', '』', '）', ')').lastOrNull().let { it == null || it in SENTENCE_END }
+    internal fun endsSentence(text: String) = text.trimEnd('」', '』', '）', ')').lastOrNull().let { it == null || it in SENTENCE_END }
 
     /** Words end in hiragana within a sentence. A row of kanji is more likely to be a label. */
     private fun goesOn(text: String, next: String) = text.last().let { it.isHiragana() || it in "…―" } || next.first().isHiragana()
@@ -105,7 +116,7 @@ object LineJoiner {
         out.append(text)
     }
 
-    private fun startsNewItem(text: String) = LIST_MARKER.containsMatchIn(text)
+    internal fun startsNewItem(text: String) = LIST_MARKER.containsMatchIn(text)
 
     private class Column(
         val left: Int,
@@ -114,6 +125,7 @@ object LineJoiner {
         val rightEdges: List<Int>,
         val characterSize: Double,
         val isVertical: Boolean,
+        val isCell: Boolean = false,
     ) {
         val right = rightEdges.max()
         val width get() = right - left
@@ -135,13 +147,14 @@ object LineJoiner {
                 rightEdges = block.lines.map { it.right },
                 characterSize = block.lines.map { it.height }.sorted()[block.lines.size / 2].toDouble().coerceAtLeast(1.0),
                 isVertical = block.isVertical,
+                isCell = block.isCell,
             )
         }
     }
 
     private const val SENTENCE_END = "。！？｡!?"
     private const val NEVER_LAST = "、，をがはに「『（"
-    private const val NEVER_FIRST = "、。，．」』）ー々ぁぃぅぇぉっゃゅょァィゥェォッャュョん"
+    private const val NEVER_FIRST = "、。，．」』）ー々ぁぃぅぇぉっゃゅょァィゥェォッャュョんン"
     private const val PARTICLES = "のとでもへや"
     private val LIST_MARKER =
         Regex("""^(?:[・●○■□◆◇▶▷★☆※✓•►‣]|[①-⑳]|[-–—*]\s|[(（]?[0-9０-９]{1,2}[)）.．、]\D|第[0-9０-９一二三四五六七八九十]+[条章節])""")

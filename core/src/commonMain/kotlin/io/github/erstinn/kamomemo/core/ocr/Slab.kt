@@ -44,6 +44,13 @@ class Slab(
 
     fun grownBy(along: Float, across: Float) = Slab(x, y, length + along, thickness + across, angle, bend)
 
+    /** The part of the line between two places, measured from its start. It can also reach beyond its ends. */
+    fun between(from: Float, to: Float): Slab {
+        val along = (from + to - length) / 2
+        val bend = bend?.let { b -> FloatArray(b.size) { bendAt(from + (it + 0.5f) / b.size * (to - from)) } }
+        return Slab(x + along * cos(angle), y + along * sin(angle), to - from, thickness, angle, bend)
+    }
+
     /** One line in place of two, if [next] begins where this one ends, or a little before. */
     fun joinedWith(next: Slab): Slab? {
         val c = cos(angle)

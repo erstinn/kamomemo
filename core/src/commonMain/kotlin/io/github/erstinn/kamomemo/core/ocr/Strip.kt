@@ -33,10 +33,48 @@ class Strip(val pixels: Pixels) {
         FloatArray(width) { x -> (raw[max(0, x - 1)] + raw[x] * 2 + raw[min(width - 1, x + 1)]) / 4 }
     }
 
+    /** From the first to the last column with print, be it only a dot, and a little paper around them. */
+    fun printed(): IntRange {
+        val contrast = FloatArray(width) { x ->
+            var darkest = 255f
+            var brightest = 0f
+            for (y in 0 until HEIGHT) {
+                val light = Light.brightness(pixels.colors[y * width + x])
+                darkest = min(darkest, light)
+                brightest = max(brightest, light)
+            }
+            brightest - darkest
+        }
+        val least = contrast.max() * PRINT
+        val print = contrast.indices.filter { contrast[it] > least }
+        return if (print.isEmpty()) 0 until width else max(0, print.first() - 3)..min(width - 1, print.last() + 3)
+    }
+
     /** The emptiest place near [x], which is where two characters meet. */
     fun gapNear(x: Int): Int {
         val reach = HEIGHT * 6 / 10
         return (max(1, x - reach)..min(width - 1, x + reach)).minByOrNull { ink[it] + abs(it - x) * 0.01f } ?: x
+    }
+
+    /** The print of a single character. */
+    class Cell(val middle: Float, val along: Int, val across: Int)
+
+    /** The character around [x], from the gap before it to the gap behind it. */
+    fun cellAround(x: Float): Cell? {
+        fun gap(reach: ClosedFloatingPointRange<Float>) =
+            (reach.start.roundToInt()..reach.endInclusive.roundToInt()).filter { it in 0 until width }.minByOrNull { ink[it] + abs(it - x) * 0.05f }
+        val start = gap(x - EM * 0.9f..x - EM * 0.3f) ?: 0
+        val end = gap(x + EM * 0.3f..x + EM * 0.9f) ?: (width - 1)
+        if (end - start < 4) return null
+        fun light(column: Int, row: Int) = Light.brightness(pixels.colors[row * width + column])
+        fun contrast(a: Iterable<Float>) = a.max() - a.min()
+        fun printed(contrasts: List<Float>): IntRange {
+            val least = contrasts.max() * PRINT
+            return contrasts.indexOfFirst { it > least }..contrasts.indexOfLast { it > least }
+        }
+        val along = printed((start..end).map { column -> contrast((0 until HEIGHT).map { light(column, it) }) })
+        val across = printed((0 until HEIGHT).map { row -> contrast((start..end).map { light(it, row) }) })
+        return Cell(start + (along.first + along.last + 1) / 2f, along.last - along.first + 1, across.last - across.first + 1)
     }
 
     /** Whether something is printed between two places, compared with the line as a whole. */
@@ -85,6 +123,9 @@ class Strip(val pixels: Pixels) {
     companion object {
         const val HEIGHT = 32
 
+        /** About the size of a character in a strip. */
+        const val EM = 24.6f
+
         /** Cuts out a line, and does it once more if there is much more paper than print. */
         fun fitted(picture: PixelSource, line: Slab): Pair<Slab, Strip> {
             val strip = cut(picture, line)
@@ -98,6 +139,7 @@ class Strip(val pixels: Pixels) {
 
         private const val MARGIN = 1.3f
         private const val WASTEFUL = 0.75f
+        private const val PRINT = 0.25f
 
         fun cut(picture: PixelSource, line: Slab): Strip {
             val step = line.thickness / HEIGHT

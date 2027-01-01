@@ -42,7 +42,8 @@ class PageReaderTest {
 
     @Test
     fun `sentences come out whole, in rows and in columns`() = runTest(timeout = 1.minutes) {
-        for (name in listOf("h-notice.jpg", "v-multi-notice.jpg", "textbook-vertical.jpg", "ruby-horizontal.jpg", "large-48mp.jpg")) {
+        val names = listOf("h-notice.jpg", "v-multi-notice.jpg", "textbook-vertical.jpg", "ruby-horizontal.jpg", "novel-ruby-photo.jpg", "large-48mp.jpg")
+        for (name in names) {
             assertEquals(SentenceSplitter.split(truth.getValue(name)), SentenceSplitter.split(reader.read(open(name)).text), name)
         }
     }
@@ -76,6 +77,28 @@ class PageReaderTest {
         // Whatever it sees in noise: this only has to come to an end.
         val random = Random(1)
         reader.read(PixelsSource(Pixels(800, 600, IntArray(800 * 600) { random.nextInt(0x1000000) })))
+    }
+
+    @Test
+    fun `a rule between two cells keeps their texts apart`() = runTest(timeout = 1.minutes) {
+        val notice = open("h-notice.jpg")
+        val line = reader.read(notice).lines.first { it.characters.size in 6..20 }
+        val cell = Strip.cut(notice, line.place).let { strip -> strip.printed().let { strip.part(it.first, it.last + 1) } }
+
+        /** The same text twice, so close together that the finder takes it for one line. */
+        fun twice(ruled: Boolean): PixelSource {
+            val width = cell.width * 2 + 90
+            return PixelsSource(Pixels(width, 160, IntArray(width * 160) { i ->
+                val x = i % width - 40
+                val y = i / width - 64
+                val inCell = if (x < cell.width) x else x - cell.width - 10
+                if (ruled && x == cell.width + 5 && y in -30..62) 0x404040
+                else if (y in 0 until Strip.HEIGHT && inCell in 0 until cell.width) cell.pixels.colors[y * cell.width + inCell]
+                else cell.pixels.colors[0]
+            }))
+        }
+        assertEquals("${line.text}\n${line.text}", reader.read(twice(ruled = true)).text)
+        assertEquals(1, reader.read(twice(ruled = false)).lines.size)
     }
 
     @Test

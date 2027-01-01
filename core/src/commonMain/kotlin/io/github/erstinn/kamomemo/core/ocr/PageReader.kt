@@ -22,6 +22,8 @@ import kotlinx.coroutines.withContext
  */
 class PageReader(private val finder: LineFinder, private val reader: LineReader, private val threads: CoroutineDispatcher) {
 
+    private val upright = Upright(reader)
+
     /** [onProgress] gets a number from 0 to 1, on any thread. */
     suspend fun read(picture: PixelSource, orientation: Orientation = Orientation.AUTO, onProgress: (Float) -> Unit = {}): Page =
         read(picture, orientation, onProgress, mayTurn = true)
@@ -34,13 +36,12 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
             onProgress(FINDING)
 
             val done = AtomicInt(0)
-            fun readFrom(source: PixelSource, places: List<Slab>) = places.map { place ->
+            fun readFrom(source: PixelSource, places: List<Slab>, all: List<Slab> = found) = places.map { place ->
                 async {
                     ensureActive()
-                    val (fitted, strip) = Strip.fitted(source, place)
-                    val line = TextLine(fitted, reader.read(strip))
+                    val lines = readLine(source, place, all)
                     onProgress(min(1f, FINDING + (1 - FINDING) * done.incrementAndFetch() / found.size))
-                    line
+                    lines
                 }
             }
 
@@ -48,11 +49,12 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
             val (small, clear) = found.partition { whole !== picture && it.thickness < Strip.HEIGHT }
 
             // The longest lines come first, because they tell whether the photo was taken the wrong way up.
-            val long = clear.ifEmpty { small }.filter { !it.isShort }.groupBy { it.isVertical }
+            // One or two characters do not: 口 and 十 look the same from all sides.
+            val long = clear.ifEmpty { small }.filter { it.length > it.thickness * TELLING }.groupBy { it.isVertical }
                 .flatMap { (_, lines) -> lines.sortedByDescending { it.length / it.thickness }.take(SAMPLE) }
             val first = readFrom(whole, long)
             val others = readFrom(whole, clear - long.toSet())
-            val quarters = if (mayTurn) quartersToTurn(whole, first.awaitAll()) else 0
+            val quarters = if (mayTurn) quartersToTurn(whole, first.awaitAll().flatten()) else 0
             if (quarters > 0) {
                 others.forEach { it.cancel() }
                 return@withContext read(UprightSource(picture, quarters, mirrored = false), orientation, onProgress, mayTurn = false)
@@ -64,12 +66,42 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
                 val left = max(0, region.left)
                 val top = max(0, region.top)
                 val part = picture.read(left, top, min(picture.width, region.right) - left, min(picture.height, region.bottom) - top)
-                readFrom(PixelsSource(part), region.lines.map { it.moved(-left.toFloat(), -top.toFloat()) }).awaitAll()
-                    .map { TextLine(it.place.moved(left.toFloat(), top.toFloat()).times(1 / scale), it.characters) }
+                fun List<Slab>.inPart() = map { it.moved(-left.toFloat(), -top.toFloat()) }
+                readFrom(PixelsSource(part), region.lines.inPart(), found.map { it.times(scale) }.inPart()).awaitAll().flatten()
+                    .map { TextLine(it.place.moved(left.toFloat(), top.toFloat()).times(1 / scale), it.characters, it.startsAtRule, it.endsAtRule) }
             }
-            val lines = (if (clear.isEmpty()) emptyList() else first.awaitAll()) + others.awaitAll() + fromRegions
+            val lines = (if (clear.isEmpty()) emptyList() else first.awaitAll().flatten()) + others.awaitAll().flatten() + fromRegions
             PageLayout.arrange(lines.filter(::isText), orientation)
         }
+
+    /** Reads what the finder took for one line. Where a rule or the edge of a box crosses it, another text begins. */
+    private fun readLine(source: PixelSource, place: Slab, all: List<Slab>): List<TextLine> {
+        val (fitted, strip) = Strip.fitted(source, place)
+        val (within, atEnds) = Rules.across(source, fitted, strip).partition { it in fitted.thickness * EDGE..fitted.length - fitted.thickness * EDGE }
+        val startsAtRule = atEnds.any { it < fitted.length / 2 }
+        val endsAtRule = atEnds.any { it > fitted.length / 2 }
+        if (within.isEmpty()) return listOf(TextLine(fitted, read(source, place, fitted, strip, all), startsAtRule, endsAtRule))
+        val step = fitted.thickness / Strip.HEIGHT
+        return (listOf(null) + within + null).zipWithNext().map { (before, after) ->
+            val part = fitted.between(if (before == null) 0f else before + RULE * step, if (after == null) fitted.length else after - RULE * step)
+            TextLine(part, read(source, part, part, Strip.cut(source, part), all), before != null || startsAtRule, after != null || endsAtRule)
+        }
+    }
+
+    /**
+     * The finder leaves so much room around a few characters that the network can take them for something
+     * else, so in doubt it looks closer. Long lines gain nothing by that.
+     */
+    private fun read(source: PixelSource, place: Slab, fitted: Slab, strip: Strip, all: List<Slab>): List<ReadCharacter> {
+        var best = reader.read(strip, tightly = place.length < place.thickness * 2)
+        // Furigana are not part of the text.
+        fun isFurigana() = all.any { it.thickness * 0.6f > place.thickness && it.grownBy(0f, it.thickness * 1.5f).covers(place) }
+        for ((share, longest) in CLOSER) {
+            if (LineReader.sureness(best) >= SURE || place.length > place.thickness * longest || isFurigana()) break
+            best = LineReader.better(best, reader.read(Strip.cut(source, fitted.narrowed(0f, share)), tightly = true))
+        }
+        return upright.completed(best, source, fitted, strip)
+    }
 
     /**
      * Reads a page full of 田. A phone runs code slowly until it has seen it at work for a while,
@@ -172,8 +204,17 @@ class PageReader(private val finder: LineFinder, private val reader: LineReader,
     private companion object {
         const val FINDING = 0.2f
         const val NONSENSE = 0.5f
+        const val SURE = 0.95f
         const val SAMPLE = 3
+        const val TELLING = 3
         const val CLEAR = 0.85
         const val BETTER = 1.05
+
+        /** How far the print is from the middle of a rule at least, in pixels of a strip. */
+        const val RULE = 3
+        const val EDGE = 0.4f
+
+        /** How much of the thickness is left, and how long a line may be, compared with its thickness. */
+        val CLOSER = listOf(0.8f to 8f, 0.6f to 3f)
     }
 }

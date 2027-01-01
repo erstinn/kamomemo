@@ -13,14 +13,17 @@ send it straight to the clipboard of your Arch PC, MacBook or Windows PC.
 
 Good to know:
 
-- It is made for horizontal text. In a test with vertical text, ML Kit missed some characters and
-  gave the columns in the wrong order.
-- Android reads pictures with ML Kit, the iPhone with Apple's own text recognition. Both work offline,
-  but may read a difficult picture differently.
+- It reads horizontal and vertical print, also both on one page: notices, novels, textbooks, manga,
+  signs and screenshots. Furigana are left out of the text. If a page is taken for the wrong
+  direction, set the right one in Settings under *Text in pictures*.
+- When a character was taken for one that looks nearly the same, like タ方 for 夕方, and the words around
+  it leave no doubt, KamoMemo corrects it and says so. *Review* shows each of these places and takes the
+  correction back with a tap. It also shows characters that may be wrong.
+- It is made for print. Neat handwriting can work, but sound effects in manga and ornamental lettering
+  often do not.
+- Android and the iPhone read with the same two small neural networks, which are part of the app.
+  Nothing leaves the phone except what you copy to your computer.
 - The first scan after an install takes longer, because the dictionary is unpacked once.
-- The app keeps pictures and text on the phone. On Android, ML Kit may send Google usage statistics; Google
-  [states](https://developers.google.com/ml-kit/android-data-disclosure) that these do not include
-  your pictures or text.
 
 ## Android
 
@@ -28,8 +31,11 @@ You need JDK 17 or newer, the Android SDK (platform 37.2) and a phone with Andro
 Turn on USB debugging on the phone, then:
 
 ```bash
-./gradlew installDebug
+./gradlew installRelease
 ```
+
+Android runs a debug build at half the speed, so take `installDebug` only to look for a mistake. Either can be
+installed over the other, and your scans stay.
 
 If the SDK is not found, set `ANDROID_HOME` or put `sdk.dir=/path/to/sdk` in `local.properties`.
 
@@ -60,7 +66,9 @@ brew install xcodegen
 cd iosApp && xcodegen && open KamoMemo.xcodeproj
 ```
 
-Then choose your Apple ID as the team under *Signing & Capabilities* and press Run.
+Then choose your Apple ID as the team under *Signing & Capabilities* and press Run. The second command also
+downloads ONNX Runtime, which runs the networks. For the iPhone, Microsoft publishes it as part of its
+[NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime).
 
 What differs from Android:
 
@@ -109,23 +117,40 @@ How it is kept safe:
 - Each computer's host key is pinned after you confirm it. A different key is refused before anything is sent.
 - The text travels on stdin and is never part of a command.
 
+## How it reads a picture
+
+1. One network finds the lines of text, in rows, in columns or askew. It looks at small print a second time,
+   enlarged and in overlapping tiles.
+2. Each line is cut out of the picture, laid flat and read by a second network, which has learned Japanese
+   print in both directions. From a photo of more than 16 megapixels, small print is cut out at full size.
+   A line that is hard to read is read once more without the shadows on it, and a short one also from closer
+   by. The surest reading counts.
+3. If the longest lines make more sense turned around, the photo was taken the wrong way up and is read again.
+4. The places of the lines tell what is a column, a text box, a speech bubble or furigana, what comes first,
+   and which lines are one paragraph.
+5. Look-alikes are tried in the place of doubtful characters. One is put in if the dictionary then finds a
+   word that was not there before and the sentence becomes much likelier. Words are never added or reworded.
+
+[benchmark](benchmark/README.md) has the test pictures and what was measured with them.
+
 ## How it is put together
 
 | Folder  | What is in it |
 | ------- | ------------- |
-| `core`  | Line joining, sentences, vocabulary, dictionary queries, SSH on Android |
+| `core`  | Reading pictures, correcting look-alikes, sentences, vocabulary, dictionary queries, SSH on Android |
 | `shared` | What both phones share: Compose screens, history, settings |
-| `app`   | The Android app: ML Kit and the launcher icon |
-| `iosApp` | The iPhone app: a small Swift shell with SSH |
+| `app`   | The Android app: the dictionary, the networks and the launcher icon |
+| `iosApp` | The iPhone app: a small Swift shell with SSH and ONNX Runtime |
 | `pc`    | The clipboard scripts for Linux, Mac and Windows, and their installers |
-| `tools` | `build_dictionary.py`, which makes `app/src/main/assets/jmdict.bin` |
+| `tools` | `build_dictionary.py` and `build_ocr_models.py`, which make the files in `app/src/main/assets` |
+| `benchmark` | Pictures with Japanese text, and how well they were read |
 
 ## Tests
 
 ```bash
-./gradlew test                  # text, vocabulary, SSH against a real sshd, and the app's screens
+./gradlew test                  # reading pictures, vocabulary, SSH against a real sshd, and the app's screens
 pc/test.sh                      # the clipboard script on a private X11 and Wayland session
-./gradlew connectedAndroidTest  # ML Kit and the Android Keystore, on a phone or emulator
+./gradlew connectedAndroidTest  # reading a picture and the Android Keystore, on a phone or emulator
 ```
 
 The iPhone tests need a Mac. GitHub runs them on every push, see `.github/workflows/ios.yml`.
@@ -143,6 +168,9 @@ EDRDG asks for JMdict to be kept up to date. Set the release and its checksum at
 python3 tools/build_dictionary.py
 ```
 
+`tools/build_ocr_models.py` makes the networks in the same way. Its first lines say what it needs. Measure
+again after a change, as [benchmark](benchmark/README.md) explains.
+
 ## Credits
 
 - [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), property of the Electronic
@@ -152,7 +180,14 @@ python3 tools/build_dictionary.py
 - JLPT levels from [Jonathan Waller's JLPT Resources](https://www.tanos.co.uk/jlpt/) (CC BY), matched to
   JMdict by Stephen Kraus in [yomitan-jlpt-vocab](https://github.com/stephenmk/yomitan-jlpt-vocab) (CC BY-SA 4.0)
 - `jmdict.bin` combines the two and is available under CC BY-SA 4.0
+- The network that reads lines comes from [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) by the National
+  Diet Library of Japan (CC BY 4.0). It was changed: it stops at the end of a line, checks once instead of ten
+  times, stores its weights in 8 bits and tells its second choices
+- The network that finds lines is [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR) tiny by PaddlePaddle
+  (Apache License 2.0), taken from [OnnxOCR](https://github.com/jingsongliujing/OnnxOCR)
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime) by Microsoft (MIT) runs both
 - [Kuromoji](https://github.com/atilika/kuromoji) with IPADIC, [JSch](https://github.com/mwiede/jsch),
-  [Bouncy Castle](https://www.bouncycastle.org/), ML Kit, [SwiftNIO SSH](https://github.com/apple/swift-nio-ssh) and the Rounded M+ font
+  [Bouncy Castle](https://www.bouncycastle.org/), [SwiftNIO SSH](https://github.com/apple/swift-nio-ssh)
+  and the Rounded M+ font
 
 The full licence texts are in the app under Settings, About.

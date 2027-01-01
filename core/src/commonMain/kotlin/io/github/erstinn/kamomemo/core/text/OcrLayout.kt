@@ -50,7 +50,14 @@ data class OcrLine(
  * The lines of a vertical block are given as if the page were turned: left and right are where a
  * line starts and ends, from top to bottom on the page, and top and bottom grow from right to left.
  */
-data class OcrBlock(val lines: List<OcrLine>, val isVertical: Boolean = false)
+data class OcrBlock(
+    val lines: List<OcrLine>,
+    val isVertical: Boolean = false,
+    /** A cell of a table. Its text neither goes on elsewhere nor begins there. */
+    val isCell: Boolean = false,
+    /** One name that did not fit into a line. */
+    val isOneName: Boolean = false,
+)
 
 /** An upright box in the text's own direction. */
 data class OcrBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {

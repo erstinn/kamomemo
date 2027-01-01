@@ -4,6 +4,7 @@ import io.github.erstinn.kamomemo.core.text.LineJoiner
 import io.github.erstinn.kamomemo.core.text.OcrBlock
 import io.github.erstinn.kamomemo.core.text.OcrLine
 import io.github.erstinn.kamomemo.core.text.ReadingOrder
+import io.github.erstinn.kamomemo.core.text.Tables
 import io.github.erstinn.kamomemo.core.text.isHiragana
 import io.github.erstinn.kamomemo.core.text.isJapanese
 import io.github.erstinn.kamomemo.core.text.isKanji
@@ -21,7 +22,13 @@ import kotlin.math.sin
 enum class Orientation { AUTO, HORIZONTAL, VERTICAL }
 
 /** One line of text, where it is and what it says. */
-class TextLine(val place: Slab, val characters: List<ReadCharacter>) {
+class TextLine(
+    val place: Slab,
+    val characters: List<ReadCharacter>,
+    /** Whether there is a rule or the edge of a box right before it. */
+    val startsAtRule: Boolean = false,
+    val endsAtRule: Boolean = false,
+) {
     val sureness = LineReader.sureness(characters)
 
     /** Whether one cannot tell from the line alone if it is horizontal or vertical. */
@@ -52,7 +59,7 @@ class TextLine(val place: Slab, val characters: List<ReadCharacter>) {
         }
     }.widenPunctuation()
 
-    fun without(first: Int) = TextLine(place, characters.drop(first))
+    fun without(first: Int) = TextLine(place, characters.drop(first), startsAtRule, endsAtRule)
 
     /** The characters as lines of their own, each as large as they are far apart. */
     fun apart(): List<TextLine> {
@@ -113,22 +120,87 @@ object PageLayout {
         val asChosen = long.filter { it.vertical == vertical }
         if (orientation != Orientation.AUTO && asChosen.sumOf { it.text.length } * 10 < long.sumOf { it.text.length }) return arrange(found)
         val furigana = placed.filter { small -> placed.any { small.isFuriganaOf(it) } }.toSet()
-        val lines = joinPieces(placed - furigana).let { all -> all.map { it.sizedLike(it.lineBefore(all)) } }
+        val lines = joinPieces(placed - furigana)
+            .let { all -> all.map { it.withoutFurigana(all) } }
+            .let { all -> all.map { it.sizedLike(it.lineBefore(all)) } }
 
         // Vertical text is laid out like horizontal text on a page that is turned by a quarter:
         // the first line is the one on the right, and the page's upper half is its left column.
         val blocks = lines.groupBy { it.vertical }.flatMap { (_, alike) ->
             val byLine = alike.associateBy { it.asLine() }
-            ReadingOrder.groups(byLine.keys.toList()).map { group -> group.map { byLine.getValue(it) } }
+            val groups = ReadingOrder.groups(byLine.keys.toList())
+            val tables = Tables.find(groups)
+            val inTables = tables.flatten().flatMap { it.lines }.toSet()
+            groups.flatMap { it.without(inTables) }.map { lines -> listOf(Part(lines.map(byLine::getValue))) } +
+                tables.map { cells -> cells.map { Part(it.lines.map(byLine::getValue), it.isOneName) } }
         }
-        val areas = blocks.associateBy { OcrBlock(listOf(it.area(vertical))) }
-        val ordered = ReadingOrder.order(areas.keys.toList()).map { areas.getValue(it) }
-        val text = LineJoiner.join(ordered.map { block -> OcrBlock(block.map { it.asLine() }, block[0].vertical) })
-        return Page(text, ordered.flatten().flatMap { it.lines }, furigana.flatMap { it.lines }, vertical)
+        // They can be above or below only one of the columns.
+        val header = if (vertical) emptyList() else blocks.edge(isTop = true)
+        val footer = if (vertical) emptyList() else (blocks - header.toSet()).edge(isTop = false)
+        val rest = blocks - header.toSet() - footer.toSet()
+        val boxes = if (vertical) emptyList() else rest.filter { it.isBoxed() }
+        val rows = rowsOf(boxes)
+        val areas = (rest - (if (rows.isEmpty()) emptyList() else boxes).toSet()).map { listOf(it) } + rows
+        val ordered = header + inOrder(areas, vertical) { it.flatten().area(vertical) }.flatMap { row -> inOrder(row, vertical) { it.area(vertical) } } + footer
+        val text = LineJoiner.join(ordered.flatMap { parts -> parts.map { OcrBlock(it.lines.map(Flat::asLine), it.lines[0].vertical, isCell = parts.size > 1, it.isOneName) } })
+        return Page(text, ordered.flatten().flatMap { part -> part.lines.flatMap { it.lines } }, furigana.flatMap { it.lines }, vertical)
     }
 
+    private fun <T> inOrder(all: List<T>, vertical: Boolean, area: (T) -> OcrLine): List<T> {
+        val areas = all.associateBy { OcrBlock(listOf(area(it))) }
+        return ReadingOrder.order(areas.keys.toList(), vertical).map { areas.getValue(it) }
+    }
+
+    /** Whether most of the lines have a border on their left. */
+    private fun List<Part>.isBoxed() = size == 1 && this[0].lines.let { lines -> lines.count { it.lines.first().startsAtRule } * 2 >= lines.size }
+
+    /**
+     * Where boxes make a grid, one reads the upper row first. Without borders they would be columns, and one
+     * would read the left one down to its end.
+     */
+    private fun rowsOf(boxes: List<List<Part>>): List<List<List<Part>>> {
+        val tops = ArrayList<Float>()
+        var bottom = Float.NEGATIVE_INFINITY
+        for (line in boxes.flatMap { it[0].lines }.sortedBy { it.top }) {
+            if (line.top - bottom > line.size) tops += line.top
+            bottom = max(bottom, line.bottom)
+        }
+        val rows = tops.indices.map { i ->
+            val here = tops[i]..<(tops.getOrNull(i + 1) ?: Float.POSITIVE_INFINITY)
+            boxes.map { box -> box[0].lines.filter { it.top in here } }.filter { it.isNotEmpty() }.map { listOf(Part(it)) }
+        }
+        fun isWide(row: List<List<Part>>) = row.any { a -> row.any { b -> a.area(vertical = false).right < b.area(vertical = false).left } }
+        return if (rows.count(::isWide) > 1) rows else emptyList()
+    }
+
+    /** Running text, or a cell of a table. */
+    private class Part(val lines: List<Flat>, val isOneName: Boolean = false)
+
+    /** The line at the very top of a page that says which chapter this is, or the page number at the very bottom. */
+    private fun List<List<Part>>.edge(isTop: Boolean): List<List<Part>> {
+        if (isEmpty()) return this
+        val places = associateWith { it.area(vertical = false) }
+        val outer = places.values.reduce { a, b -> if (if (isTop) b.top < a.top else b.bottom > a.bottom) b else a }
+        val (row, rest) = partition { places.getValue(it).let { box -> box.top < outer.bottom && box.bottom > outer.top } }
+        if (rest.isEmpty() || row.any { it.size > 1 || it[0].lines.size > 1 }) return emptyList()
+        val print = rest.flatten().flatMap { it.lines }.map { it.size }.sorted()
+        val size = print[print.size / 2]
+        val gap = if (isTop) rest.minOf { places.getValue(it).top } - row.maxOf { places.getValue(it).bottom } else row.minOf { places.getValue(it).top } - rest.maxOf { places.getValue(it).bottom }
+        return if (gap > size * 0.7f && row.all { it[0].lines[0].size < size * 1.15f }) row.sortedBy { places.getValue(it).left } else emptyList()
+    }
+
+    /** What is left of a group of lines above, between and below the [taken] ones. */
+    private fun List<OcrLine>.without(taken: Set<OcrLine>): List<List<OcrLine>> {
+        val out = ArrayList<MutableList<OcrLine>>()
+        for ((i, line) in withIndex()) if (line !in taken) {
+            if (i > 0 && this[i - 1] !in taken) out.last() += line else out += mutableListOf(line)
+        }
+        return out
+    }
+
+    /** Small print counts for less than large, because the small print is rarely what a page is about. */
     private fun List<TextLine>.isMostlyVertical(): Boolean =
-        filter { !it.isShort }.sumOf { if (it.place.isVertical) it.characters.size else -it.characters.size } > 0
+        filter { !it.isShort }.sumOf { (if (it.place.isVertical) it.place.length else -it.place.length).toDouble() } > 0
 
     /** The finder splits a line at a wide space or a change of size. */
     private fun joinPieces(lines: List<Flat>): List<Flat> {
@@ -140,22 +212,24 @@ object PageLayout {
         return out
     }
 
-    /** Whether the lines next to these two also end and begin here, and none goes on across the gap. */
+    /** Whether the lines right above these two, or right below, also end and begin here instead of going on across the gap. */
     private fun isGutter(line: Flat, next: Flat, all: List<Flat>): Boolean {
         val middle = (line.end + next.start) / 2
         val size = min(line.size, next.size)
         // On squared paper, all characters end where the next ones begin.
         if (next.start - line.end < size * 0.25f) return false
-        val near = all.filter {
-            it !== line && it !== next && it.vertical == line.vertical && it.size in size * 0.7f..size * 1.4f &&
-                abs((it.top + it.bottom) - (line.top + line.bottom)) / 2 < size * 5
+        fun distance(other: Flat) = ((other.top + other.bottom) - (line.top + line.bottom)) / 2
+        val near = all.filter { it !== line && it !== next && it.vertical == line.vertical && it.size in size * 0.7f..size * 1.4f && abs(distance(it)) < size * 5 }
+        return near.partition { distance(it) < 0 }.toList().any { side ->
+            val here = side.sortedBy { abs(distance(it)) }.takeWhile { it.start > middle - size || it.end < middle + size }
+            val (before, behind) = here.partition { it.end < middle + size }
+            before.any { abs(it.end - line.end) < size * 1.5f } && behind.any { abs(it.start - next.start) < size * 1.5f } ||
+                line.text.length > 3 && behind.count { cell -> abs(cell.start - next.start) < size * 0.4f && before.any { abs(distance(it) - distance(cell)) < size / 2 } } > 1
         }
-        if (near.any { it.start < middle - size && it.end > middle + size }) return false
-        return near.any { abs(it.end - line.end) < size * 1.5f } && near.any { abs(it.start - next.start) < size * 1.5f }
     }
 
-    private fun List<Flat>.area(vertical: Boolean): OcrLine {
-        val boxes = map { it.box(vertical) }
+    private fun List<Part>.area(vertical: Boolean): OcrLine {
+        val boxes = flatMap { it.lines }.map { it.box(vertical) }
         return OcrLine("", boxes.minOf { it.left }, boxes.minOf { it.top }, boxes.maxOf { it.right }, boxes.maxOf { it.bottom })
     }
 }
@@ -172,6 +246,13 @@ private class Flat(
     val size get() = bottom - top
     val length get() = end - start
     val text = lines.joinToString("") { it.text }
+
+    /** How far it is from one character to the next. The box leaves some room at either end. */
+    private val step: Float
+        get() {
+            val count = text.sumOf { if (it.code < 0x80) 0.5 else 1.0 }.toFloat()
+            return if (count > 1) max(size / 2, (length - size) / (count - 1)) else size * 0.75f
+        }
 
     fun asLine() = OcrLine(text, start.roundToInt(), top.roundToInt(), end.roundToInt(), bottom.roundToInt())
 
@@ -195,12 +276,24 @@ private class Flat(
 
     /** Whether [next] is the rest of this line, with a gap of at most [widest] characters. */
     fun isContinuedBy(next: Flat, widest: Float = 0.9f): Boolean {
-        if (vertical != next.vertical) return false
+        if (vertical != next.vertical || lines.last().endsAtRule || next.lines.first().startsAtRule) return false
         val small = min(size, next.size)
         val large = max(size, next.size)
         if (abs((top + bottom) - (next.top + next.bottom)) / 2 > large * 0.35f) return false
         if (large > small * 1.6f && next.length > next.size * 1.6f) return false
         return next.start - end in -large * 0.9f..large * widest
+    }
+
+    /**
+     * The finder often takes the furigana of a short line for part of it, and then the line seems to be nearly
+     * twice as large as the one next to it. How far its characters are apart tells that it is not.
+     */
+    fun withoutFurigana(all: List<Flat>): Flat {
+        if (text.none { it.isKanji() }) return this
+        val next = all.filter { it.vertical == vertical && size > it.size * 1.4f && step < it.size * 1.4f }
+            .filter { min(end, it.end) - max(start, it.start) > min(length, it.length) / 2 && max(top - it.bottom, it.top - bottom) < it.size }
+            .maxByOrNull { it.size } ?: return this
+        return Flat(lines, vertical, start, end, bottom - next.size * 1.2f, bottom)
     }
 
     /** For the last few characters of a paragraph, the line that they belong to. */
@@ -226,6 +319,8 @@ private class Flat(
         val gap = line.top - bottom
         if (gap < -max(size * 0.7f, line.size * 0.3f) || gap > size * 0.6f) return false
         if (min(end, line.end) - max(start, line.start) < length * 0.6f) return false
+        // Even when they are spread out over their kanji, they take up less room than the characters of the text.
+        if (size > line.step * 0.65f && length / text.length > line.step * 0.91f) return false
         val isTiny = size < line.size * 0.62f
         // Tiny furigana can look like anything.
         if (isTiny && text.length <= 2) return true

@@ -45,5 +45,17 @@ class ReadingOrderTest {
     )
 
     @Test
+    fun `the answers in a chat come after what they answer`() = assertEquals(
+        listOf(listOf("今どこにいる？"), listOf("本屋の二階だよ"), listOf("雑誌でも読んで", "待ってて"), listOf("わかった、急がなくていいよ")),
+        read(
+            line("今どこにいる？", 80, 100),
+            // To the right of everything that the other one says.
+            line("本屋の二階だよ", 700, 240),
+            line("雑誌でも読んで", 80, 380), line("待ってて", 80, 440),
+            line("わかった、急がなくていいよ", 460, 580),
+        ),
+    )
+
+    @Test
     fun `nothing gives nothing`() = assertEquals(emptyList(), read())
 }
