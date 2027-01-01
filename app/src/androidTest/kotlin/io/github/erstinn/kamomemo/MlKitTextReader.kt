@@ -9,7 +9,6 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
-import io.github.erstinn.kamomemo.core.text.LineJoiner
 import io.github.erstinn.kamomemo.core.text.OcrBlock
 import io.github.erstinn.kamomemo.core.text.OcrBox
 import io.github.erstinn.kamomemo.core.text.OcrElement
@@ -37,7 +36,7 @@ class MlKitTextReader {
                 .addOnSuccessListener { continuation.resume(it) }
                 .addOnFailureListener { continuation.resumeWithException(it) }
         }
-        return withContext(Dispatchers.Default) { LineJoiner.join(result.toBlocks()) }
+        return withContext(Dispatchers.Default) { OldLineJoiner.join(result.toBlocks()) }
     }
 
     private fun Text.toBlocks(): List<OcrBlock> {

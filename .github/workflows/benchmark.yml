@@ -79,7 +79,7 @@ jobs:
     name: iPhone simulator
     needs: pictures
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -101,7 +101,8 @@ jobs:
           ./gradlew :core:iosData
           (cd iosApp && xcodegen)
           xcrun simctl create kamo "iPhone 17"
-          xcodebuild build-for-testing -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -configuration Debug \
+          # A release, like the app people install: in a debug build the shared Kotlin code is many times slower.
+          xcodebuild build-for-testing -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -configuration Release ENABLE_TESTABILITY=YES \
             -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode 2>&1 |
             tee "$RUNNER_TEMP/build.log" | grep -E "error:|^e: |BUILD|FAILED|Undefined|ld:" || { tail -80 "$RUNNER_TEMP/build.log"; exit 1; }
       - name: Benchmark
@@ -110,7 +111,7 @@ jobs:
           xcrun simctl list runtimes | grep iOS
           export TEST_RUNNER_KAMOMEMO_BENCHMARK="$PWD/benchmark"
           status=0
-          xcodebuild test-without-building -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -only-testing:KamoMemoTests/OcrBenchmark \
+          xcodebuild test-without-building -project iosApp/KamoMemo.xcodeproj -scheme KamoMemo -configuration Release -only-testing:KamoMemoTests/OcrBenchmark \
             -destination "platform=iOS Simulator,name=kamo" -derivedDataPath build/xcode > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
           grep -E "^Test Case.*(passed|failed|skipped)|error:|\*\* TEST" "$RUNNER_TEMP/test.log" | cut -c1-600
           mkdir -p build/benchmark/ios && mv benchmark/*.json build/benchmark/ios/ || true

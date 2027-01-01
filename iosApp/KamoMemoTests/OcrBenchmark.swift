@@ -51,6 +51,7 @@ final class OcrBenchmark: XCTestCase {
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["ja-JP", "en-US"]
                 request.usesLanguageCorrection = corrected
+                let memory = PeakMemory()
                 let start = Date()
                 try VNImageRequestHandler(data: data).perform([request])
                 let millis = Int(Date().timeIntervalSince(start) * 1000)
@@ -63,7 +64,7 @@ final class OcrBenchmark: XCTestCase {
                         "corners": [found.topLeft, found.topRight, found.bottomRight, found.bottomLeft].flatMap { [$0.x, 1 - $0.y] },
                     ]
                 }
-                return ["text": lines.compactMap { $0["text"] as? String }.joined(separator: "\n"), "millis": millis, "lines": lines]
+                return ["text": lines.compactMap { $0["text"] as? String }.joined(separator: "\n"), "millis": millis, "peakMb": memory.stop(), "lines": lines]
             }
         }
     }
