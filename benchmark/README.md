@@ -75,10 +75,6 @@ read better than before and 20 worse.
 | Time per picture, ms: half are faster than | 1,624 | 783 | 474 | 334 | 1,532 | 1,449 |
 | Most memory, MB | 328 | 408 | 318 | 409 | 383 | 408 |
 
-Half of the `photos` take less than 1.4 seconds on the emulator, about as before. Where there are many labels that
-are hard to read, it takes much longer: one photo in ten needs more than 11 seconds (1.1: 6), and the slowest, a town
-map, 28.
-
 ## iPhone
 
 *Document reader* is Apple's newest one, which needs iOS 26. KamoMemo has never used it; it is here to compare with.
@@ -97,6 +93,26 @@ map, 28.
 | Time per picture, ms: mean | 2,851 | 1,053 | 2,930 | 1,035 | 1,243 | 1,429 | 3,110 | 5,673 | 3,488 |
 | Time per picture, ms: half are faster than | 2,864 | 916 | 2,999 | 505 | 408 | 690 | 2,746 | 1,751 | 3,015 |
 | Most memory, MB | 395 | 612 | – | 334 | 485 | – | 375 | 571 | – |
+
+## Time
+
+What is read is the same in every run, to the letter. The time is not, because GitHub's computers are not all equally
+fast. Here are all runs with this reader, four on the emulator and three on the simulator, each with a release build.
+Both versions read one after the other on the same computer, so the last column says more than the others.
+
+| Time per picture, ms | 1.1 | 1.2 | 1.2 takes … times as long |
+|---|---:|---:|---:|
+| Android, `test`: mean | 1,046 to 1,985 | 642 to 957 | 0.5 to 0.6 |
+| Android, `real`: mean | 948 to 1,786 | 866 to 1,302 | 0.7 to 0.9 |
+| Android, `photos`: half are faster than | 948 to 1,755 | 1,193 to 1,754 | 0.9 to 1.3 |
+| Android, `photos`: mean | 1,703 to 3,229 | 3,424 to 5,152 | 1.5 to 2.0 |
+| iPhone, `test`: mean | 2,593 to 2,851 | 762 to 1,053 | 0.3 to 0.4 |
+| iPhone, `real`: mean | 879 to 1,035 | 913 to 1,243 | 0.9 to 1.2 |
+| iPhone, `photos`: half are faster than | 2,590 to 2,794 | 1,330 to 1,751 | 0.5 to 0.6 |
+| iPhone, `photos`: mean | 2,851 to 3,110 | 4,270 to 5,673 | 1.5 to 1.8 |
+
+Where there are many labels that are hard to read, it takes much longer: in the run of the table, one of ten `photos`
+needs more than 11 seconds on the emulator (1.1: 6), and the slowest, a town map, 28.
 
 ## By kind of picture
 

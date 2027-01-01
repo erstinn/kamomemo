@@ -66,9 +66,12 @@ brew install xcodegen
 cd iosApp && xcodegen && open KamoMemo.xcodeproj
 ```
 
-Then choose your Apple ID as the team under *Signing & Capabilities* and press Run. The second command also
-downloads ONNX Runtime, which runs the networks. For the iPhone, Microsoft publishes it as part of its
-[NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime).
+Then choose your Apple ID as the team under *Signing & Capabilities* and press Run. At first, Xcode makes a debug
+build, which takes up to three times as long to read a picture. For everyday use, set *Build Configuration* to
+*Release* under *Product*, *Scheme*, *Edit Scheme*, *Run*.
+
+The second command also downloads ONNX Runtime, which runs the networks. For the iPhone, Microsoft publishes it as
+part of its [NuGet package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime).
 
 What differs from Android:
 
